@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Find Walmart gifts and build your own gift bundle with live product search, a budget, and a personal note."
+    />
+    <title>Walmart Gift Concierge</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" type="module"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Gift Concierge home">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </span>
+        <span>
+          <strong>Walmart Gift Concierge</strong>
+        </span>
+      </a>
+      <nav aria-label="Page sections">
+        <button class="nav-link active" data-target="concierge">Concierge</button>
+        <button class="nav-link" data-target="method">How it works</button>
+        <button class="nav-link" id="open-history">Gift history</button>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section id="concierge" class="view active" aria-labelledby="hero-title">
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">A guided path from “I have no idea” to checkout</p>
+            <h1 id="hero-title">Tell us about them. We’ll narrow the search.</h1>
+            <p class="hero-intro">
+              Find a gift that suits the occasion, or build a bundle within your budget. The concierge searches Walmart listings through SerpApi.
+            </p>
+            <div class="trust-row" aria-label="Experience highlights">
+              <span>Private by default</span>
+              <span>Budget aware</span>
+            </div>
+          </div>
+          <aside class="trend-card" aria-label="Current trend signal">
+            <div class="trend-orbit" aria-hidden="true">
+              <span class="orbit-one"></span>
+              <span class="orbit-two"></span>
+              <span class="orbit-dot"></span>
+            </div>
+            <p class="trend-label">U.S. trend snapshot</p>
+            <strong>Hockey matchups drew search interest</strong>
+            <p>
+              Four of ten queries in the December 3, 2026 Google Trends capture were hockey matchups.
+            </p>
+            <button class="text-button" id="show-sources">View data sources</button>
+          </aside>
+        </div>
+
+        <div class="experience-shell">
+          <div class="progress-wrap" aria-label="Concierge progress">
+            <div class="progress-copy">
+              <span id="progress-label">Step 1 of 3</span>
+              <span id="progress-name">Who are you shopping for?</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <span id="progress-fill"></span>
+            </div>
+          </div>
+
+          <form id="gift-form" novalidate>
+            <section class="step-panel active" data-step="1" aria-labelledby="step-one-title">
+              <div class="step-heading">
+                <p class="step-kicker">Recipient</p>
+                <h2 id="step-one-title">Give us the clues you already know</h2>
+                <p>No account or recipient contact information is required.</p>
+              </div>
+              <div class="field-grid two-up">
+                <label>
+                  First name or nickname
+                  <input id="recipient-name" name="recipientName" value="Maya" autocomplete="off" maxlength="40" list="remembered-names" />
+                  <datalist id="remembered-names"></datalist>
+                </label>
+                <label>
+                  Relationship
+                  <select id="relationship" name="relationship">
+                    <option>Friend</option>
+                    <option selected>Sister</option>
+                    <option>Brother</option>
+                    <option>Partner</option>
+                    <option>Parent</option>
+                    <option>Child</option>
+                    <option>Coworker</option>
+                  </select>
+                </label>
+              </div>
+              <div class="field-grid two-up extra-fields">
+                <label>Occasion
+                  <select id="occasion">
+                    <option value="any">Just because</option>
+                    <option value="birthday">Birthday</option>
+                    <option value="holiday">Holiday</option>
+                    <option value="thank-you">Thank you</option>
+                  </select>
+                </label>
+                <label>Age group (optional)
+                  <select id="age-group">
+                    <option value="any">Any age group</option>
+                    <option value="child">Child</option>
+                    <option value="teen">Teen</option>
+                    <option value="adult">Adult</option>
+                  </select>
+                </label>
+                <label>What should the gift do?
+                  <select id="intent">
+                    <option value="thoughtful">Show I know them</option>
+                    <option value="practical">Give them something useful</option>
+                    <option value="sharing">Give them something to share</option>
+                  </select>
+                </label>
+                <label>Special date (optional)
+                  <input id="occasion-date" type="date" />
+                </label>
+              </div>
+              <fieldset>
+                <legend>What are they into?</legend>
+                <p class="field-help">Pick one to three interests.</p>
+                <div class="choice-grid" id="interest-choices">
+                  <label><input type="checkbox" name="interest" value="music" checked /><span>Music</span></label>
+                  <label><input type="checkbox" name="interest" value="gaming" checked /><span>Movies & gaming</span></label>
+                  <label><input type="checkbox" name="interest" value="sports" /><span>Sports</span></label>
+                  <label><input type="checkbox" name="interest" value="memories" checked /><span>Family memories</span></label>
+                  <label><input type="checkbox" name="interest" value="coffee" /><span>Coffee & treats</span></label>
+                  <label><input type="checkbox" name="interest" value="wellness" /><span>Wellness</span></label>
+                  <label><input type="checkbox" name="interest" value="food" /><span>Food & gift baskets</span></label>
+                  <label><input type="checkbox" name="interest" value="flexible" /><span>Let them choose</span></label>
+                </div>
+              </fieldset>
+              <div class="panel-actions">
+                <span class="validation-message" id="interest-error" role="alert"></span>
+                <button type="button" class="primary-button" data-next="2">Set the budget</button>
+              </div>
+            </section>
+
+            <section class="step-panel" data-step="2" aria-labelledby="step-two-title">
+              <div class="step-heading">
+                <p class="step-kicker">Budget and arrival</p>
+                <h2 id="step-two-title">Keep every option realistic</h2>
+                <p>We’ll filter first, then rank what remains.</p>
+                <p id="remembered-style" class="memory-summary" hidden></p>
+              </div>
+              <div class="budget-block">
+                <div>
+                  <label for="budget">Maximum budget</label>
+                  <p>Applies to the combined item price for a bundle, before tax and shipping.</p>
+                </div>
+                <output id="budget-output" for="budget">$75</output>
+              </div>
+              <input id="budget" name="budget" type="range" min="15" max="200" step="5" value="75" />
+              <div class="field-grid two-up delivery-fields">
+                <label>
+                  U.S. ZIP code (optional)
+                  <input id="zip" name="zip" inputmode="numeric" maxlength="5" placeholder="For Walmart I/O local checks" />
+                </label>
+                <label>
+                  Needed by (for reference)
+                  <input id="needed-by" name="neededBy" type="date" />
+                </label>
+              </div>
+              <label class="bundle-control">Gift format
+                <select id="bundle-count">
+                  <option value="1">Single gift</option>
+                  <option value="2">Bundle of two items</option>
+                  <option value="3">Bundle of three items</option>
+                </select>
+              </label>
+              <fieldset>
+                <legend>What matters most?</legend>
+                <div class="priority-grid">
+                  <label><input type="radio" name="priority" value="meaning" checked /><span><strong>Personal fit</strong><small>Lead with what feels thoughtful</small></span></label>
+                  <label><input type="radio" name="priority" value="value" /><span><strong>Best value</strong><small>Favor ratings and price</small></span></label>
+                  <label><input type="radio" name="priority" value="speed" /><span><strong>Fast arrival</strong><small>Consider two-day shipping listings when shown. Check your arrival date at Walmart.</small></span></label>
+                </div>
+              </fieldset>
+              <div class="panel-actions split-actions">
+                <button type="button" class="secondary-button" data-back="1">Back</button>
+                <button type="button" class="primary-button" data-next="3">Review privacy</button>
+              </div>
+            </section>
+
+            <section class="step-panel" data-step="3" aria-labelledby="step-three-title">
+              <div class="step-heading">
+                <p class="step-kicker">Privacy controls</p>
+                <h2 id="step-three-title">Choose what the concierge remembers</h2>
+                <p>Your demo choices stay in this browser only.</p>
+              </div>
+              <div class="privacy-list">
+                <label class="privacy-row">
+                  <span><strong>Remember my shopping style</strong><small>Budget, recommendation priority and gift format. Turn on both switches to remember a style for this recipient.</small></span>
+                  <input id="remember-style" type="checkbox" role="switch" />
+                </label>
+                <label class="privacy-row">
+                  <span><strong>Remember this recipient</strong><small>Store their name, interests, age group, occasion and special date in this browser.</small></span>
+                  <input id="remember-recipient" type="checkbox" role="switch" />
+                </label>
+              </div>
+              <div class="privacy-note">
+                <strong>You can clear remembered preferences at any time.</strong>
+                <p>Only general product search terms and the price limit go to SerpApi. Your recipient’s name and special date stay on this device.</p>
+              </div>
+              <div class="panel-actions split-actions">
+                <button type="button" class="secondary-button" data-back="2">Back</button>
+                <button type="submit" class="primary-button">Find gifts</button>
+              </div>
+            </section>
+          </form>
+
+          <section id="results" class="results-panel" aria-live="polite" aria-labelledby="results-title">
+            <div class="results-head">
+              <div>
+                <p class="step-kicker">Ranked for you</p>
+                <h2 id="results-title" tabindex="-1">Gift recommendations</h2>
+                <p id="results-summary"></p>
+                <p id="memory-summary" class="memory-summary" hidden></p>
+                <p id="memory-status" class="memory-status" role="status"></p>
+              </div>
+              <div class="results-actions">
+                <button id="edit-search" class="secondary-button">Edit answers</button>
+                <button id="refresh-prices" class="secondary-button">Refresh prices</button>
+              </div>
+            </div>
+            <section id="bundles" class="result-section" aria-labelledby="bundle-heading" hidden>
+              <h3 id="bundle-heading">Gift bundles</h3>
+              <p id="bundle-summary"></p>
+              <div id="bundle-cards"></div>
+            </section>
+            <details id="price-comparison" class="result-section" hidden>
+              <summary>Compare candidate prices</summary>
+              <div id="comparison-rows"></div>
+            </details>
+            <div class="score-legend" aria-label="Recommendation score factors">
+              <span><i class="fit-dot"></i> Recipient fit</span>
+              <span><i class="value-dot"></i> Value</span>
+              <span><i class="delivery-dot"></i> Delivery</span>
+            </div>
+            <div id="result-cards" class="result-grid"></div>
+            <div class="message-studio">
+              <div>
+                <p class="step-kicker">Message studio</p>
+                <h3>Make the note sound like you</h3>
+              </div>
+              <div class="message-controls" role="group" aria-label="Message tone">
+                <button class="tone-button active" data-tone="warm" aria-pressed="true">Warm</button>
+                <button class="tone-button" data-tone="playful" aria-pressed="false">Playful</button>
+                <button class="tone-button" data-tone="short" aria-pressed="false">Short</button>
+              </div>
+              <label class="message-label" for="gift-message">Edit your gift message</label>
+              <textarea id="gift-message" rows="3" maxlength="400"></textarea>
+              <button id="copy-message" class="secondary-button">Copy message</button>
+            </div>
+            <section id="gift-reminder" class="result-section" aria-labelledby="reminder-heading" hidden>
+              <h3 id="reminder-heading">Set a gift reminder</h3>
+              <p>Download an event for the special date with an alert one week before. Import it into your calendar to enable the alert.</p>
+              <button id="download-reminder" class="secondary-button">Download calendar event</button>
+            </section>
+          </section>
+        </div>
+      </section>
+
+      <section id="method" class="view method-view" aria-labelledby="method-title">
+        <div class="method-hero">
+          <p class="eyebrow">Transparent recommendations</p>
+          <h1 id="method-title">A ranking people can understand and adjust</h1>
+          <p>
+            Gift searches use the recipient’s interests and occasion. The concierge compares prices, checks the budget and explains its recommendations.
+          </p>
+        </div>
+        <div class="method-grid">
+          <article><h2>Recipient fit</h2><p>Selected interests guide the product search.</p></article>
+          <article><h2>Seasonal context</h2><p>Choose a holiday or another occasion to adjust the search. The trend panel provides background research.</p></article>
+          <article><h2>Value</h2><p>Compare prices, ratings and retailer-listed reductions. Build a bundle under one budget.</p></article>
+          <article><h2>Availability</h2><p>SerpApi reports listing availability. Confirm local stock, shipping and the final price at Walmart.</p></article>
+        </div>
+        <div class="evidence-section">
+          <div>
+            <p class="step-kicker">Why this matters</p>
+            <h2>Walmart’s own research supports the experience</h2>
+          </div>
+          <div class="evidence-bars">
+            <div><span>70.2%</span><p>want lower prices to make holiday shopping easier</p></div>
+            <div><span>53.3%</span><p>say meaning to the recipient is a leading gift consideration</p></div>
+            <div><span>53%</span><p>say AI makes everyday tasks easier</p></div>
+            <div><span>30.3%</span><p>value buying across multiple categories in one place</p></div>
+          </div>
+          <p class="source-line">Source: Walmart 2026 Holiday Trend Report, retrieved December 3, 2026.</p>
+        </div>
+        <div class="guardrails">
+          <div>
+            <p class="step-kicker">Built-in guardrails</p>
+            <h2>Personalization without overreach</h2>
+          </div>
+          <ul>
+            <li>Ask for interests, not sensitive traits.</li>
+            <li>Keep memory off until the shopper opts in.</li>
+            <li>Explain why each item ranks highly.</li>
+            <li>Skip listings flagged as out of stock.</li>
+            <li>Let shoppers change or clear preferences at any time.</li>
+          </ul>
+        </div>
+        <button class="primary-button return-button" data-target="concierge">Try the concierge</button>
+      </section>
+    </main>
+
+    <dialog id="sources-dialog">
+      <form method="dialog" class="dialog-shell">
+        <div class="dialog-head">
+          <div>
+            <p class="step-kicker">Data provenance</p>
+            <h2>Signals used in this demo</h2>
+          </div>
+          <button class="icon-button" aria-label="Close data sources">×</button>
+        </div>
+        <ul class="source-list">
+          <li><strong>Google Trends Trending Now RSS</strong><span>10 U.S. queries captured December 3, 2026.</span></li>
+          <li><strong>Wikimedia Analytics API</strong><span>8,700 article-day records from 87 available days, September 4 through December 2, 2026.</span></li>
+          <li><strong>Walmart Holiday Trend Report</strong><span>36 quantified survey statements captured from Walmart’s October 28, 2026 report.</span></li>
+          <li><strong>SerpApi Walmart Search</strong><span>Walmart listing prices, ratings, stock indicators and available promotional reference prices. Search times are shown in results.</span></li>
+          <li><strong>Walmart I/O</strong><span>Optional catalog provider with separate access. ZIP-level checks require Walmart’s local availability service.</span></li>
+          <li><strong>Walmart.com product pages</strong><span>Demo fallback captured December 3, 2026.</span></li>
+        </ul>
+        <p class="dialog-note">Selected interests become generic product searches. SerpApi receives no recipient name, calendar date or ZIP.</p>
+      </form>
+    </dialog>
+
+    <dialog id="history-dialog" aria-labelledby="history-title">
+      <form method="dialog" class="dialog-shell">
+        <div class="dialog-head">
+          <h2 id="history-title" tabindex="-1">Gift history</h2>
+          <button class="icon-button" aria-label="Close gift history">×</button>
+        </div>
+        <p class="dialog-note">Gifts you save or mark as purchased stay in this browser. Purchased gifts are skipped for the same recipient.</p>
+        <p id="history-status" class="memory-status" role="status"></p>
+        <p id="history-empty">No gifts saved yet.</p>
+        <ul id="history-list" class="source-list"></ul>
+      </form>
+    </dialog>
+
+    <footer>
+      <p>Student concept demo. Check final prices and delivery dates with Walmart.</p>
+      <button id="clear-memory" class="text-button">Clear saved preferences and gift history</button>
+    </footer>
+  </body>
+</html>
