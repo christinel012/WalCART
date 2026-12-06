@@ -1,0 +1,8 @@
+/dist/server/
+/.env
+/.env.*
+!/.env.example
+
+/dist/team-catalog.json
+/dist/questionnaire.json
+/dist/research-data.mjs
