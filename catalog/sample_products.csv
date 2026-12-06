@@ -1,0 +1,4 @@
+product_id,title,category,price_cents,was_price_cents,rating,review_count,product_url,source,observed_at
+demo-001,Sample bread baking kit,Baking,2499,,4.5,120,https://example.com/baking,Synthetic demo data,
+demo-002,Sample science kit,Kids,1499,,4.6,80,https://example.com/science,Synthetic demo data,
+demo-003,Sample popcorn set,Movie Night,2199,,4.4,60,https://example.com/popcorn,Synthetic demo data,
