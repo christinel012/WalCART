@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Find Walmart gifts and build your own gift bundle with live product search, a budget, and a personal note."
+    />
+    <title>Walmart Gift Concierge</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="app.js" type="module"></script>
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Gift Concierge home">
+        <span class="brand-mark" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </span>
+        <span>
+          <strong>Walmart Gift Concierge</strong>
+        </span>
+      </a>
+      <nav aria-label="Page sections">
+        <button class="nav-link active" data-target="concierge">Concierge</button>
+        <button class="nav-link" data-target="method">How it works</button>
+        <button class="nav-link" id="open-history">Gift history</button>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section id="concierge" class="view active" aria-labelledby="hero-title">
+        <div class="hero">
+          <div class="hero-copy">
+            <p class="eyebrow">A guided path from “I have no idea” to checkout</p>
+            <h1 id="hero-title">Tell us about them. We’ll narrow the search.</h1>
+            <p class="hero-intro">
+              Find a gift that suits the occasion, or build a bundle within your budget. Start with your own brief or try a story from the Walmart catalog.
+            </p>
+            <button id="show-sources" type="button" class="text-button">View data sources</button><div class="trust-row" aria-label="Experience highlights">
+              <span>Private by default</span>
+              <span>Budget aware</span>
+            </div>
+          </div>
+          <aside class="story-rail" aria-label="Example gift stories"><h2>Try a story</h2>
+            <button type="button" data-story="maya"><b>Maya</b> Birthday for her partner</button>
+            <button type="button" data-story="michael"><b>Michael</b> Christmas for his niece</button>
+            <button type="button" data-story="david"><b>David</b> Mother’s Day for Mom</button>
+            <button type="button" id="restore-brief" hidden>Use saved preferences</button><button type="button" id="start-fresh">Start fresh · live search</button>
+          </aside>
+        </div>
+
+        <div class="experience-shell">
+          <div class="progress-wrap" aria-label="Concierge progress">
+            <p id="source-mode" class="source-mode"></p>
+            <div class="progress-copy">
+              <span id="progress-label">Step 1 of 3</span>
+              <span id="progress-name">Who are you shopping for?</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <span id="progress-fill"></span>
+            </div>
+          </div>
+
+          <form id="gift-form" novalidate>
+            <section class="step-panel active" data-step="1" aria-labelledby="step-one-title">
+              <div class="step-heading">
+                <p class="step-kicker">Recipient</p>
+                <h2 id="step-one-title">Give us the clues you already know</h2>
+                <p>No account or recipient contact information is required.</p>
+              </div>
+              <div class="q-grid" id="q-group-0"></div><datalist id="remembered-names"></datalist>
+              <div class="panel-actions"><button type="button" class="primary-button" data-next="2">Set the budget</button>
+              </div>
+            </section>
+
+            <section class="step-panel" data-step="2" aria-labelledby="step-two-title">
+              <div class="step-heading">
+                <p class="step-kicker">Budget and arrival</p>
+                <h2 id="step-two-title">Keep every option realistic</h2>
+                <p>We’ll filter first, then rank what remains.</p>
+                <p id="remembered-style" class="memory-summary" hidden></p>
+              </div>
+              <div class="q-grid" id="q-group-1"></div>
+              <div class="panel-actions split-actions">
+                <button type="button" class="secondary-button" data-back="1">Back</button>
+                <button type="button" class="primary-button" data-next="3">Review privacy</button>
+              </div>
+            </section>
+
+            <section class="step-panel" data-step="3" aria-labelledby="step-three-title">
+              <div class="step-heading">
+                <p class="step-kicker">Privacy controls</p>
+                <h2 id="step-three-title">Choose what the concierge remembers</h2>
+                <p>You choose which answers to save for your next visit.</p>
+              </div>
+              <div class="privacy-list">
+                <label class="privacy-row">
+                  <span><strong>Remember my shopping style</strong><small>Save your budget, gift format and preferred bundle size in this browser.</small></span>
+                  <input id="remember-style" type="checkbox" role="switch" />
+                </label>
+                <label class="privacy-row">
+                  <span><strong>Remember this recipient</strong><small>Save the recipient details, interests, exclusions and occasion you entered in this browser.</small></span>
+                  <input id="remember-recipient" type="checkbox" role="switch" />
+                </label>
+              </div>
+              <div class="privacy-note">
+                <strong>You can clear remembered preferences at any time.</strong>
+                <p>Live search sends selected interests, including custom interest terms, and a price limit to the catalog provider. Your recipient’s name and special date stay on this device.</p>
+              </div>
+              <div class="panel-actions split-actions">
+                <button type="button" class="secondary-button" data-back="2">Back</button>
+                <button type="submit" class="primary-button">Find gifts</button>
+              </div>
+            </section>
+          </form>
+
+          <section id="results" class="results-panel" aria-live="polite" aria-labelledby="results-title">
+            <div class="results-head">
+              <div>
+                <p class="step-kicker">Ranked for you</p>
+                <h2 id="results-title" tabindex="-1">Gift recommendations</h2>
+                <p id="results-summary"></p>
+                <p id="memory-summary" class="memory-summary" hidden></p>
+                <p id="memory-status" class="memory-status" role="status"></p>
+              </div>
+              <div class="results-actions">
+                <button id="edit-search" class="secondary-button">Edit answers</button>
+                <button id="refresh-prices" class="secondary-button">Refresh prices</button>
+              </div>
+            </div>
+            <div class="score-legend" aria-label="Recommendation score factors">
+              <span><i class="fit-dot"></i> Recipient fit</span>
+              <span><i class="value-dot"></i> Value</span>
+              <span><i class="delivery-dot"></i> Delivery</span>
+            </div>
+            <div id="result-cards" class="result-grid"></div>
+            <details id="bundles" class="result-section" hidden>
+              <summary>Gift bundles</summary>
+              <div class="bundle-details">
+                <p id="bundle-summary"></p>
+                <div id="bundle-cards"></div>
+              </div>
+            </details>
+            <details id="price-comparison" class="result-section" hidden>
+              <summary>Compare candidate prices</summary>
+              <div id="comparison-rows"></div>
+            </details>
+            <div class="message-studio">
+              <div>
+                <p class="step-kicker">Message studio</p>
+                <h3>Make the note sound like you</h3>
+              </div>
+              <div class="message-controls" role="group" aria-label="Message tone">
+                <button class="tone-button active" data-tone="warm" aria-pressed="true">Warm</button>
+                <button class="tone-button" data-tone="playful" aria-pressed="false">Playful</button>
+                <button class="tone-button" data-tone="short" aria-pressed="false">Short</button>
+              </div>
+              <label class="message-label" for="gift-message">Edit your gift message</label>
+              <textarea id="gift-message" rows="3" maxlength="400"></textarea>
+              <button id="copy-message" class="secondary-button" aria-live="polite">Copy message</button>
+            </div>
+            <section id="gift-reminder" class="result-section" aria-labelledby="reminder-heading" hidden>
+              <h3 id="reminder-heading">Set a gift reminder</h3>
+              <p>Download an event for the special date with an alert one week before. Import it into your calendar to enable the alert.</p>
+              <button id="preview-reminder" class="secondary-button" hidden>Preview next Mother’s Day</button> <button id="download-reminder" class="secondary-button">Download calendar event</button>
+            </section>
+          </section>
+        </div>
+      </section>
+
+      <section id="method" class="view method-view" aria-labelledby="method-title">
+        <div class="method-hero">
+          <p class="eyebrow">Transparent recommendations</p>
+          <h1 id="method-title">A ranking people can understand and adjust</h1>
+          <p>
+            Gift searches use the recipient’s interests and occasion. The concierge compares prices, checks the budget and explains its recommendations.
+          </p>
+        </div>
+        <div class="method-grid">
+          <article><h2>Recipient fit</h2><p>Selected interests guide the product search.</p></article>
+          <article><h2>Seasonal context</h2><p>Choose an occasion and a delivery deadline. In the three stories, changing the deadline filters the catalog using the modeled arrival dates.</p></article>
+          <article><h2>Value</h2><p>Compare prices, ratings and retailer-listed reductions. Build a bundle under one budget.</p></article>
+          <article><h2>Availability</h2><p>SerpApi reports listing availability. Confirm local stock, shipping and the final price at Walmart.</p></article>
+        </div>
+        <div class="evidence-section">
+          <div>
+            <p class="step-kicker">Why this matters</p>
+            <h2>Walmart’s own research supports the experience</h2>
+          </div>
+          <div class="evidence-bars">
+            <div><span>70.2%</span><p>want lower prices to make holiday shopping easier</p></div>
+            <div><span>53.3%</span><p>say meaning to the recipient is a leading gift consideration</p></div>
+            <div><span>53%</span><p>say AI makes everyday tasks easier</p></div>
+            <div><span>30.3%</span><p>value buying across multiple categories in one place</p></div>
+          </div>
+          <p class="source-line">Source: Walmart 2026 Holiday Trend Report, retrieved December 3, 2026.</p>
+        </div>
+        <div class="guardrails">
+          <div>
+            <p class="step-kicker">Built-in guardrails</p>
+            <h2>Personalization without overreach</h2>
+          </div>
+          <ul>
+            <li>Shoppers can skip optional age, gender and interest questions.</li>
+            <li>Keep memory off until the shopper opts in.</li>
+            <li>Explain why each item ranks highly.</li>
+            <li>Skip listings flagged as out of stock.</li>
+            <li>Let shoppers change or clear preferences at any time.</li>
+          </ul>
+        </div>
+        <button class="primary-button return-button" data-target="concierge">Try the concierge</button>
+      </section>
+    </main>
+
+    <dialog id="sources-dialog">
+      <form method="dialog" class="dialog-shell">
+        <div class="dialog-head">
+          <div>
+            <p class="step-kicker">Data provenance</p>
+            <h2>Signals used in this demo</h2>
+          </div>
+          <button class="icon-button" aria-label="Close data sources">×</button>
+        </div>
+        <ul class="source-list">
+          <li><strong>Shubi’s questionnaire</strong><span>The same 13 questions power a blank search and each editable example.</span></li>
+          <li><strong>Walmart Holiday Trend Report</strong><span>36 quantified survey statements captured from Walmart’s October 28, 2026 report.</span></li>
+          <li><strong>SerpApi Walmart Search</strong><span>Walmart listing prices, ratings, stock indicators and available promotional reference prices. Search times are shown in results.</span></li>
+          <li><strong>Walmart I/O</strong><span>Optional catalog provider with separate access. ZIP-level checks require Walmart’s local availability service.</span></li>
+          <li><strong>Christine’s Walmart catalog</strong><span>The three stories use recorded product listings from the team’s SQLite database. Prices reflect the capture date.</span></li>
+        </ul>
+        <p class="dialog-note">Selected interests become generic product searches. SerpApi receives no recipient name, calendar date or ZIP.</p>
+      </form>
+    </dialog>
+
+    <dialog id="history-dialog" aria-labelledby="history-title">
+      <form method="dialog" class="dialog-shell">
+        <div class="dialog-head">
+          <h2 id="history-title" tabindex="-1">Gift history</h2>
+          <button class="icon-button" aria-label="Close gift history">×</button>
+        </div>
+        <p class="dialog-note">Gifts you save or mark as purchased stay in this browser. Purchased gifts are skipped for the same recipient.</p>
+        <p id="history-status" class="memory-status" role="status"></p>
+        <p id="history-empty">No gifts saved yet.</p>
+        <ul id="history-list" class="source-list"></ul>
+      </form>
+    </dialog>
+
+    <footer>
+      <p>Student concept demo. Check final prices and delivery dates with Walmart.</p>
+      <button id="clear-memory" class="text-button">Clear saved preferences and gift history</button>
+    </footer>
+  </body>
+</html>
