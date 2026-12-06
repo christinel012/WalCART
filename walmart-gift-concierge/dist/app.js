@@ -1,3 +1,5 @@
+import research from "./research-data.mjs";
+import { applyGiftResearch } from "./research.mjs";
 import { initQuestions, renderQuestions, syncQuestions, readAnswers, validStep, localDay } from "./questionnaire.mjs";
 import { stories, snapshotProducts, excluded as matchesExclusion, tokens } from "./stories.mjs";
 let storyId = null;
@@ -186,6 +188,10 @@ async function loadCatalog(prefs, signal, fresh) {
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const formatPrice = (price) => currency.format(price);
 
+function researchNotes(product) {
+  return product.researchReasons.map(note => `<p class="research-note">${escapeHtml(note)}</p>`).join("");
+}
+
 function renderBundles(products, prefs) {
   $("#bundles").hidden = prefs.bundleCount < 2;
   const bundles = suggestBundles(products, { ...prefs, count: prefs.bundleCount });
@@ -196,7 +202,7 @@ function renderBundles(products, prefs) {
     <article class="bundle-card">
       <h4>${bundle.items.length} gifts · ${formatPrice(bundle.totalCents / 100)} subtotal</h4>
       <ul>${bundle.items.map(item => `
-        <li><a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(item.shortName)}</a>
+        <li><div><a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(item.shortName)}</a>${researchNotes(item)}</div>
           <span>${formatPrice(item.price)}</span></li>`).join("")}</ul>
     </article>`).join("");
 }
@@ -241,7 +247,8 @@ function renderResults(prefs, catalog, error, keepMessage = false) {
     }
     return ranked;
   }).filter(product=>product.inBudget);
-  const { eligible, excluded } = partitionGiftCandidates(inBudget, history, prefs.recipientKey);
+  const { eligible: candidates, excluded } = partitionGiftCandidates(inBudget, history, prefs.recipientKey);
+  const eligible = applyGiftResearch(candidates, prefs, research);
   eligible.sort((a, b) => b.rank - a.rank || b.score - a.score || Number(a.sponsored === true) - Number(b.sponsored === true) || a.price - b.price);
   const selected = keepMessage && state.selectedProduct
     ? eligible.find(product => product.id === state.selectedProduct.id)
@@ -296,6 +303,7 @@ function renderResults(prefs, catalog, error, keepMessage = false) {
         </div>
         ${product.seller || product.sponsored ? `<p class="seller-label">${product.seller ? `Sold by ${escapeHtml(product.seller)}` : ""}${product.sponsored ? " · Sponsored listing" : ""}</p>` : ""}
         <p class="reason">${escapeHtml(product.reason)}</p>
+        ${researchNotes(product)}
         ${scoreBreakdown(product)}
         <div class="card-actions">
           <a href="${escapeHtml(product.sourceUrl)}" target="_blank" rel="noreferrer" class="product-link">View at Walmart</a>

@@ -402,3 +402,5 @@ h1, h2, h3, h4 { font-weight: 660; }
 #copy-message { min-width: 9.5em; }
 
 .bundle-details > p { margin: 12px 0; }
+
+.research-note { margin: .35rem 0; color: var(--muted); font-size: .85rem; line-height: 1.5; }

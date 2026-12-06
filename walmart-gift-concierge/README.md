@@ -12,6 +12,12 @@ Open http://127.0.0.1:8770. A new visit starts with a blank questionnaire. With 
 
 Maya, Michael and David prefill the same questionnaire and search the local Walmart snapshot on every edit. The scenario clock and arrival estimates are modeled for Berkeley ZIP 94704. Mark a Mother’s Day gift as purchased with recipient memory enabled to preview the next year. Start fresh clears the form and returns to live search.
 
+## Research inputs
+
+The four CSVs in `research/` come from Mia and Bowen’s December 6 team handoff. The build compiles approved interest mappings and age bands. A specific interest or a concept mentioned in recipient notes can narrow already-eligible items for that interest when a matching listing exists. The guide describes gift concepts rather than verified age ratings for individual listings.
+
+Trend explanations use the exact Walmart item ID, a matching questionnaire interest, a direct product match (strength 1.0), and a valid Model A observation. Both catalog modes display the historical observation interval. The local preview shows it within 28 days of the interval end using the shopping date. Research does not add points to rankings or change basket budgets.
+
 ## Direct catalog configuration
 
 Set `SERPAPI_API_KEY` as a private Site runtime secret to enable the primary Walmart Search provider. The concierge searches up to three selected interests on Walmart's U.S. marketplace and sends SerpApi generic product terms and a price cap. Any offer marked as out of stock is excluded. Search times follow the provider response, and the Refresh prices button requests uncached results. Store-level inventory, guaranteed shipping dates, historical prices and purchase data require separate data sources.
