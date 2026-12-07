@@ -1,45 +1,39 @@
 # WalCART
 
-**WalCART** is a team prototype for a Walmart Gift Concierge. It guides shoppers from a gift idea to a short list of relevant Walmart products, helping them save time while choosing a thoughtful gift within budget.
+**WalCART** is an independent student prototype for a Walmart Gift Concierge. It helps shoppers find a gift that fits the recipient and budget, then save a plan they can revisit.
 
-## What it aims to do
+[Open the live demo](https://walmart-gift-concierge-2026.taotjd.chatgpt.site/) · [Setup and API configuration](walmart-gift-concierge/README.md)
 
-- Ask for useful gift criteria such as occasion, recipient interests, budget, and (if needed) delivery location or date.
-- Recommend a curated set of Walmart products and explain why each may fit.
-- Let shoppers refine their preferences and see alternative options.
-- Use public trend signals as one input to discovery, alongside product details and ratings.
-- Draft an editable gift message in a shopper-selected tone.
-- Link shoppers to Walmart to confirm current price, availability, and fulfillment options.
+## Try the gift flow
 
-## Demo scope
+1. **Tell us who you’re shopping for.** Choose the recipient’s interests, the occasion, and a budget. Use the privacy switches to choose which questionnaire details to remember.
+2. **Review and refine.** Compare products or suggested bundles. Use chat to change your criteria, or expand **Search trends** to explore search interest in related terms.
+3. **Build a gift plan.** Select **Review gift** or **Review bundle**, then add or remove products and check the subtotal. Use **Message Studio** to draft, edit, and copy a gift note.
+4. **Save and revisit.** **Save gift plan** opens **Recipient Memory**, where you can review plans, saved preferences, and gift history by recipient. **Needed by** is optional. Plans with a date also appear in **Calendar**.
 
-The prototype is intended to demonstrate the guided customer journey and recommendation logic with a small, curated product catalog. It is not a replacement for Walmart checkout. Product availability and delivery estimates can vary by location and time; the interface should direct shoppers to confirm fulfillment details with Walmart before purchase.
+## Returning shoppers
 
-## Product data
+Remembered preferences can prefill a future questionnaire in the same browser. The shopper can adjust the current recommendations, update what the questionnaire remembers, or clear saved preferences and gift history. Products marked as purchased for the same recipient are filtered out of subsequent recommendations. Gift plans have their own controls for editing and removal.
 
-The demo catalog may include fields such as item ID, product name, description, category, brand, price, product image/link, customer rating, review count, online availability, seller, and the time the record was retrieved. Gift-interest and occasion tags may be added by the team for recommendation purposes.
+## Run from this branch
 
-Keep API-provided fields distinguishable from team-created tags and demo assumptions. Do not commit API credentials, customer records, or private shopping history. Any saved recipient preferences should be optional and editable or removable by the user.
+Run these commands from the repository root.
 
-## Walmart API and external data
+```sh
+cd walmart-gift-concierge
+node --test
+node scripts/build.mjs
+```
 
-The team is evaluating Walmart I/O Affiliate APIs for catalog access. API access, endpoint permissions, and permitted uses must be confirmed before relying on live data. Product feeds or API responses used in the demo should retain source and retrieval-date information.
+The build generates `dist/server/index.js`, the Worker entry point. For a local browser preview with the demo catalog, serve `dist/` over HTTP. The [implementation README](walmart-gift-concierge/README.md) has a preview command, provider settings, and deployment notes.
 
-- [Walmart I/O Affiliate API documentation](https://walmart.io/docs/affiliates/v1/introduction)
-- [Walmart I/O terms and conditions](https://walmart.io/termsandcondition)
+## Data and demo scope
 
-Trend data should be collected only from sources and methods the team is permitted to use. Record the source, region, and time window, and treat trends as a discovery signal rather than proof that a recipient will like a product.
-
-## Project status
-
-The [Walmart Gift Concierge implementation](walmart-gift-concierge/) includes live catalog adapters, questionnaire and chat refinement, search trends, and a local gift planner. Shoppers can combine multiple products, edit a gift message, and save the plan to Recipient Memory. Plans with a date also appear in Calendar.
-
-From the repository root, run `cd walmart-gift-concierge`, then `node --test` to run the tests or `node scripts/build.mjs` to build the Worker. See the [concierge README](walmart-gift-concierge/README.md) for provider and database configuration.
+- **Catalog** uses SerpApi Walmart Search or the Walmart I/O adapter, depending on server configuration. When live search is unavailable, the interface labels the dated demo catalog.
+- **Search trends** use an archived Google Trends dataset and contribute a modest ranking boost for qualifying products. They represent relative search interest.
+- **Memory** is stored in the current browser. Live catalog search and OpenAI chat use relevant inputs to process the current request. See [Storage and data sent to providers](walmart-gift-concierge/README.md#storage-and-data-sent-to-providers).
+- **Gift plans** are planning records. Product prices and availability may change. Confirm fulfillment and actual arrival dates at Walmart checkout.
 
 ## License
 
 The original WalCART source code is licensed under the MIT License. This license does not grant rights to Walmart trademarks, product images or descriptions, API data, or other third-party materials; those remain subject to their respective terms and licenses. See [LICENSE](LICENSE).
-
-## Acknowledgments
-
-WalCART is an independent student project prototype and is not an official Walmart product.
