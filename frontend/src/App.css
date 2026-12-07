@@ -1,0 +1,1084 @@
+
+/* =========================================
+   WalCART — Walmart Homepage Design V1
+   ========================================= */
+
+/* ---------- Homepage ---------- */
+
+.walmart-homepage {
+  width: 100%;
+  min-height: 100vh;
+  background: #ffffff;
+}
+
+.homepage-content {
+  max-width: 1920px;
+  margin: 0 auto;
+  padding-bottom: 48px;
+}
+
+/* ---------- Walmart Header ---------- */
+
+.walmart-header {
+  width: 100%;
+  background: #ffffff;
+}
+
+.header-main {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  min-height: 76px;
+  padding: 12px 24px;
+  background: #0053e2;
+  color: #ffffff;
+}
+
+.walmart-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.delivery-location {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: 40px;
+  background: #003b9f;
+  flex-shrink: 0;
+}
+
+.delivery-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #e6f1fc;
+  font-size: 18px;
+}
+
+.delivery-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.delivery-text strong {
+  font-size: 13px;
+}
+
+.delivery-text small {
+  font-size: 11px;
+  color: #e5efff;
+}
+
+.walmart-search {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 120px;
+  height: 46px;
+  padding: 5px;
+  border-radius: 40px;
+  background: #ffffff;
+}
+
+.walmart-search input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 16px;
+  border: none;
+  outline: none;
+  color: #041e42;
+  background: transparent;
+  font-size: 14px;
+}
+
+.walmart-search input::placeholder {
+  color: #163965;
+}
+
+.search-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: #003b9f;
+  color: #ffffff;
+  flex-shrink: 0;
+}
+
+.header-language {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.header-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.header-action div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.header-action small {
+  font-size: 11px;
+}
+
+.header-action strong {
+  font-size: 13px;
+}
+
+.action-icon {
+  font-size: 23px;
+}
+
+.header-cart {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.cart-icon {
+  font-size: 24px;
+}
+
+.header-categories {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 9px 22px;
+  overflow-x: auto;
+  background: #ffffff;
+  scrollbar-width: none;
+}
+
+.header-categories::-webkit-scrollbar {
+  display: none;
+}
+
+.category-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 9px;
+  border: 1px solid #e7ebf0;
+  border-radius: 24px;
+  background: #ffffff;
+  color: #041e42;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  transition: background 0.2s ease;
+}
+
+.category-button:hover {
+  background: #e6f1fc;
+}
+
+/* ---------- Promotional Carousel ---------- */
+
+.promo-carousel {
+  position: relative;
+  margin: 14px 0 0;
+  padding: 0 5.7%;
+}
+
+.promo-track {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.promo-card {
+  position: relative;
+  min-width: 0;
+  aspect-ratio: 1.38;
+  min-height: 180px;
+  max-height: 340px;
+  overflow: hidden;
+  border-radius: 8px;
+  isolation: isolate;
+  transition: box-shadow 0.25s ease;
+}
+
+.promo-card:hover {
+  box-shadow: 0 5px 18px #041e4220;
+}
+
+.promo-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+
+.promo-content {
+  position: relative;
+  z-index: 1;
+  padding: 14px;
+}
+
+.promo-subtitle {
+  margin: 0 0 5px;
+  font-size: clamp(11px, 0.9vw, 15px);
+  font-weight: 700;
+}
+
+.promo-title {
+  max-width: 88%;
+  margin: 0 0 10px;
+  font-size: clamp(19px, 1.9vw, 32px);
+  line-height: 1.06;
+  letter-spacing: -0.6px;
+  font-weight: 800;
+}
+
+.promo-cta {
+  display: inline-block;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.featured-cta {
+  padding: 10px 20px;
+  border-radius: 30px;
+  background: #ffc220;
+  color: #041e42;
+  text-decoration: none;
+  font-size: 15px;
+}
+
+.carousel-arrow {
+  position: absolute;
+  top: calc(50% - 12px);
+  transform: translateY(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #041e42;
+  box-shadow: 0 2px 12px #041e4210;
+  font-size: 30px;
+  transition: box-shadow 0.2s ease;
+}
+
+.carousel-arrow:hover {
+  box-shadow: 0 3px 14px #041e4230;
+}
+
+.carousel-prev {
+  left: 1.5%;
+}
+
+.carousel-next {
+  right: 1.5%;
+}
+
+.carousel-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+}
+
+.carousel-dot {
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: #d3dce8;
+}
+
+.carousel-dot.active {
+  width: 16px;
+  background: #0053e2;
+}
+
+/* =========================================
+   WalCART AI Gift Concierge Banner
+   ========================================= */
+
+.walcart-banner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 40% 34% 26%;
+  align-items: center;
+  min-height: 220px;
+  height: clamp(220px, 17.5vw, 320px);
+  margin: 6px 1.6% 0;
+  border-radius: 12px;
+  overflow: hidden;
+  isolation: isolate;
+
+  background:
+    radial-gradient(
+      ellipse at 20% 40%,
+      #ffffff 0%,
+      #ffffff00 48%
+    ),
+    radial-gradient(
+      ellipse at 48% 20%,
+      #ffffffb0 0%,
+      #ffffff00 60%
+    ),
+    linear-gradient(
+      115deg,
+      #e9f4ff 0%,
+      #f0f4ff 38%,
+      #d3e3ff 72%,
+      #b6d1fa 100%
+    );
+
+  color: #082d70;
+}
+
+.banner-ribbon {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 42%;
+  height: 42%;
+  object-fit: contain;
+  object-position: left bottom;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---------- Banner Left ---------- */
+
+.walcart-banner-left {
+  position: relative;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.walcart-brand {
+  position: absolute;
+  top: 12%;
+  left: 7%;
+  z-index: 3;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.walcart-brand > svg {
+  width: clamp(35px, 4vw, 65px);
+  height: auto;
+  flex-shrink: 0;
+}
+
+.walcart-brand-name {
+  font-size: clamp(27px, 3.05vw, 55px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -1.5px;
+  color: #0053e2;
+}
+
+.walcart-brand-subtitle {
+  margin-top: 4px;
+  font-size: clamp(13px, 1.4vw, 23px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.brand-twinkle {
+  color: #ffc220;
+}
+
+.brand-underline {
+  width: 83%;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: #ffc220;
+  transform: rotate(-4deg);
+}
+
+.walcart-gift-image {
+  position: absolute;
+  right: 1%;
+  bottom: 2%;
+  width: 65%;
+  height: 95%;
+  object-fit: contain;
+  object-position: right bottom;
+  pointer-events: none;
+  filter: drop-shadow(0 10px 10px #214e8e30);
+}
+
+/* ---------- Banner Center ---------- */
+
+.walcart-banner-center {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+}
+
+.walcart-banner-center h1 {
+  margin: 0 0 8px;
+  color: #082d70;
+  font-size: clamp(25px, 3.2vw, 56px);
+  font-weight: 900;
+  line-height: 1.08;
+  letter-spacing: -1.3px;
+}
+
+.gift-highlight {
+  position: relative;
+  white-space: nowrap;
+  isolation: isolate;
+}
+
+.gift-highlight::before {
+  content: '';
+  position: absolute;
+  inset: 12% -3px 0;
+  z-index: -1;
+  border-radius: 18% 12% 15% 10%;
+  background: #ffd44c;
+  transform: rotate(-3deg);
+}
+
+.walcart-tagline {
+  margin: 0 0 15px;
+  font-size: clamp(13px, 1.55vw, 25px);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.walcart-benefits {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  align-items: stretch;
+}
+
+.walcart-benefit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  text-align: center;
+  border-right: 1px solid #adc6eb;
+}
+
+.walcart-benefit:last-child {
+  border-right: none;
+}
+
+.benefit-icon {
+  width: clamp(27px, 3vw, 48px);
+  height: clamp(27px, 3vw, 48px);
+}
+
+.benefit-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.walcart-benefit strong {
+  font-size: clamp(11px, 1.25vw, 20px);
+  line-height: 1.2;
+  font-weight: 800;
+}
+
+/* ---------- Banner Right & CTA ---------- */
+
+.walcart-banner-right {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  align-self: stretch;
+  padding: 10px 9% 10px 5%;
+}
+
+.walcart-cta {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 78px;
+  padding: 16px 10px;
+  border: 1px solid #fff0a6;
+  border-radius: 60px;
+
+  background: linear-gradient(
+    135deg,
+    #fff080 0%,
+    #ffd943 35%,
+    #ffc220 100%
+  );
+
+  color: #082d70;
+  font-size: clamp(17px, 1.9vw, 32px);
+  line-height: 1.12;
+  font-weight: 900;
+  letter-spacing: -0.5px;
+
+  box-shadow:
+    0 0 24px #fff5b9,
+    0 0 12px #ffffff,
+    0 8px 18px #879bc63d,
+    inset 0 2px 5px #ffffff80;
+
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.walcart-cta:hover {
+  transform: translateY(-4px) scale(1.035);
+  box-shadow:
+    0 0 32px #fff5a1,
+    0 10px 25px #557fbb45;
+}
+
+.walcart-cta:active {
+  transform: scale(0.98);
+}
+
+.cta-blue-bow {
+  position: absolute;
+  right: 7%;
+  bottom: 6%;
+  width: 42%;
+  max-height: 43%;
+  object-fit: contain;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.cta-sparkles {
+  position: absolute;
+  right: 13%;
+  top: 13%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  transform: rotate(12deg);
+}
+
+.cta-sparkles span {
+  display: block;
+  width: 7px;
+  height: 23px;
+  border-radius: 10px;
+  background: #ffc220;
+  box-shadow: 0 0 8px #fff7ca;
+}
+
+.cta-sparkles span:first-child {
+  height: 19px;
+  transform: rotate(-35deg);
+}
+
+.cta-sparkles span:nth-child(2) {
+  height: 30px;
+}
+
+.cta-sparkles span:last-child {
+  height: 19px;
+  transform: rotate(35deg);
+}
+
+/* ---------- Product Section ---------- */
+
+.product-section {
+  padding: 22px 5.7% 30px;
+}
+
+.product-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+
+.product-section-heading h2 {
+  margin: 0 0 5px;
+  color: #111111;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.6px;
+}
+
+.product-section-heading p {
+  margin: 0;
+  color: #747474;
+  font-size: 13px;
+}
+
+.view-all-link {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111111;
+  text-decoration: underline;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.product-card {
+  min-width: 0;
+  color: #202020;
+}
+
+.product-image-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 190px;
+  padding: 15px;
+  background: #ffffff;
+}
+
+.product-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 0.25s ease;
+}
+
+.product-card:hover .product-image {
+  transform: scale(1.04);
+}
+
+.favorite-button {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 2;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #222222;
+  font-size: 25px;
+}
+
+.favorite-button.favorited {
+  color: #e63946;
+}
+
+.product-information {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 10px 0;
+}
+
+.product-price {
+  font-size: 23px;
+  font-weight: 800;
+}
+
+.product-brand {
+  font-size: 12px;
+  color: #666666;
+}
+
+.product-name {
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.product-name:hover {
+  text-decoration: underline;
+}
+
+.product-delivery {
+  color: #545454;
+  font-size: 12px;
+}
+
+.product-shop-button {
+  margin-top: 8px;
+  padding: 9px 17px;
+  border-radius: 30px;
+  background: #0053e2;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.product-shop-button:hover {
+  background: #003b9f;
+}
+
+/* ---------- Concierge Placeholder ---------- */
+
+.concierge-placeholder {
+  min-height: 100vh;
+  padding: 60px 8%;
+  background: linear-gradient(
+    135deg,
+    #ffffff,
+    #e6f1fc
+  );
+}
+
+.concierge-placeholder h1 {
+  margin-top: 40px;
+  color: #0053e2;
+  font-size: clamp(30px, 4vw, 60px);
+}
+
+.concierge-placeholder p {
+  font-size: 20px;
+}
+
+.back-home-button {
+  padding: 12px 22px;
+  border: 1px solid #0053e2;
+  border-radius: 30px;
+  background: #ffffff;
+  color: #0053e2;
+  font-weight: 700;
+}
+
+/* ---------- Responsive Design ---------- */
+
+@media (max-width: 1100px) {
+  .header-main {
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .header-language {
+    display: none;
+  }
+
+  .delivery-text small {
+    font-size: 10px;
+  }
+
+  .header-action {
+    gap: 4px;
+  }
+
+  .product-grid {
+    gap: 14px;
+  }
+}
+
+@media (max-width: 850px) {
+  .delivery-location {
+    display: none;
+  }
+
+  .header-action div {
+    display: none;
+  }
+
+  .promo-track {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .promo-card:nth-child(n + 3) {
+    display: none;
+  }
+
+  .walcart-banner {
+    height: auto;
+    grid-template-columns: 42% 58%;
+    padding-bottom: 20px;
+  }
+
+  .walcart-banner-left {
+    min-height: 210px;
+  }
+
+  .walcart-banner-center {
+    padding: 20px 15px 20px 0;
+  }
+
+  .walcart-banner-right {
+    grid-column: 1 / -1;
+    padding: 6px 25%;
+  }
+
+  .walcart-cta {
+    min-height: 65px;
+    font-size: 22px;
+  }
+
+  .cta-blue-bow,
+  .cta-sparkles {
+    display: none;
+  }
+
+  .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .header-main {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .walmart-search {
+    order: 5;
+    flex-basis: 100%;
+  }
+
+  .walmart-logo {
+    margin-right: auto;
+  }
+
+  .promo-card {
+    min-height: 155px;
+  }
+
+  .promo-content {
+    padding: 10px;
+  }
+
+  .promo-title {
+    font-size: 18px;
+  }
+
+  .carousel-arrow {
+    width: 25px;
+    height: 30px;
+  }
+
+  .walcart-banner {
+    grid-template-columns: 1fr;
+    margin: 6px 12px 0;
+  }
+
+  .walcart-banner-left {
+    min-height: 190px;
+  }
+
+  .walcart-brand-name {
+    font-size: 34px;
+  }
+
+  .walcart-brand-subtitle {
+    font-size: 16px;
+  }
+
+  .walcart-banner-center {
+    padding: 0 16px 20px;
+    text-align: center;
+  }
+
+  .walcart-banner-center h1 {
+    font-size: 30px;
+  }
+
+  .walcart-tagline {
+    font-size: 15px;
+  }
+
+  .walcart-benefit strong {
+    font-size: 13px;
+  }
+
+  .walcart-banner-right {
+    padding: 0 12%;
+  }
+
+  .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .product-image-wrapper {
+    height: 150px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* =========================================
+   Homepage V1 — Final Visual Refinements
+   ========================================= */
+
+/* Promotional text readability */
+
+.promo-content {
+  padding: 14px 16px;
+}
+
+.promo-subtitle {
+  max-width: 76%;
+  font-size: clamp(11px, 0.85vw, 14px);
+}
+
+.promo-title {
+  max-width: 61%;
+  font-size: clamp(18px, 1.7vw, 30px);
+  line-height: 1.12;
+  letter-spacing: -0.7px;
+}
+
+.promo-card:nth-child(n) {
+  background-position: center right !important;
+}
+
+.promo-card:has(.featured-cta) .promo-title {
+  max-width: 65%;
+  font-size: clamp(17px, 1.55vw, 28px);
+}
+
+.featured-cta {
+  padding: 10px 22px;
+}
+
+/* WalCART brand refinements */
+
+.brand-underline {
+  width: 82%;
+  height: 7px;
+  border-radius: 65% 35% 55% 45%;
+  transform: rotate(-4deg);
+}
+
+/* Organic yellow brush highlight */
+
+.gift-highlight::before {
+  inset: 17% -5px 0;
+  background: linear-gradient(
+    100deg,
+    #ffdc58,
+    #ffc220,
+    #ffd34a
+  );
+
+  border-radius: 15% 8% 12% 7%;
+
+  clip-path: polygon(
+    1% 12%,
+    17% 5%,
+    46% 9%,
+    72% 2%,
+    98% 7%,
+    97% 24%,
+    100% 43%,
+    98% 66%,
+    100% 91%,
+    73% 97%,
+    45% 93%,
+    18% 100%,
+    0% 93%,
+    2% 68%,
+    0% 40%
+  );
+
+  transform: rotate(-2deg);
+}
+
+/* Golden ribbon positioning */
+
+.banner-ribbon {
+  left: -1%;
+  bottom: -5%;
+  width: 41%;
+  height: 45%;
+}
+
+/* CTA refinements */
+
+.walcart-banner-right {
+  padding-left: 7%;
+  padding-right: 12%;
+}
+
+.walcart-cta {
+  min-height: 76px;
+  padding: 16px 12px;
+  font-size: clamp(17px, 1.8vw, 30px);
+}
+
+/* Blue bow positioning */
+
+.cta-blue-bow {
+  width: 37%;
+  right: 9%;
+  bottom: 10%;
+  transform: rotate(-17deg);
+  filter: drop-shadow(
+    0 5px 5px rgba(0, 51, 153, 0.18)
+  );
+}
+
+/* Responsive refinements */
+
+@media (max-width: 850px) {
+  .walcart-banner-right {
+    padding: 6px 25%;
+  }
+}
+
+@media (max-width: 520px) {
+  .promo-title {
+    max-width: 75%;
+    font-size: 17px;
+  }
+
+  .promo-content {
+    padding: 10px;
+  }
+
+  .walcart-banner-right {
+    padding: 0 12%;
+  }
+}
