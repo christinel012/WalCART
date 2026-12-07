@@ -32,7 +32,9 @@ Trend data should be collected only from sources and methods the team is permitt
 
 ## Project status
 
-This repository is at the initial project setup stage. Add the installation, configuration, and run instructions here once the team selects and implements the application stack.
+The [Walmart Gift Concierge implementation](walmart-gift-concierge/) includes live catalog adapters, questionnaire and chat refinement, search trends, and a local gift planner. Shoppers can combine multiple products, edit a gift message, and save the plan to Recipient Memory. Plans with a date also appear in Calendar.
+
+From the repository root, run `cd walmart-gift-concierge`, then `node --test` to run the tests or `node scripts/build.mjs` to build the Worker. See the [concierge README](walmart-gift-concierge/README.md) for provider and database configuration.
 
 ## License
 

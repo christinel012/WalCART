@@ -1,72 +1,345 @@
 import "./data.js";
-import { giftKey, partitionGiftCandidates, recipientKey, suggestBundles } from "./gift-logic.mjs";
+import { giftKey, matchesGiftNotes, partitionGiftCandidates, recipientKey, suggestBundles } from "./gift-logic.mjs";
+import { interestOptions } from "./interest-options.mjs";
+import { budgetLimits, bundleSizes, interestLabel, interestParts, interestsOverlap, isSupportedBudget } from "./questionnaire.mjs";
+import { rankingDefaults, rankingScore, validRankSettings } from "./ranking-settings.mjs";
+import { applyChatPatch, refinementDiff, refinePreferences, validatedChatOptions } from "./refinement.mjs";
+import { matchesTrendKeyword, productTrend, researchWindow } from "./trends.mjs";
+import { trendViewsFor } from "./trend-context.mjs";
+import { renderResultTrends, selectResultTrend } from "./trend-map.mjs";
+import { createGiftPlanner } from "./gift-planner.mjs";
+import { isScheduleDate } from "./gift-schedule.mjs";
+import { createRecipientMemory } from "./recipient-memory.mjs";
+import { createGiftComparison } from "./gift-comparison.mjs";
+import { styleProductScroller } from "./endfield-scroll.mjs";
 
 const state = {
   step: 1,
   results: [],
-  selectedProduct: null,
-  tone: "warm",
+  bundles: [],
+  giftDrafts: new Map(),
+  confirmation: null,
   pendingSearch: null,
+  pendingChat: null,
+  recentChat: [],
   lastPreferences: null,
   lastCatalog: null,
   lastError: null,
-  styleRecipient: ""
+  lastRefinement: null,
+  trendFilter: null,
+  trendMatches: new Map(),
+  ranking: null,
+  styleRecipient: "",
+  savedAgeBand: ""
 };
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const preferenceStorage = "giftConciergePreferences";
 const historyStorage = "giftConciergeHistory";
+const rankingStorage = "giftConciergeRanking";
+const unnamedRecipient = "your recipient";
+const planner = createGiftPlanner({
+  showPlanner: () => switchView("planner"),
+  onGiftPlansChange: planId => {
+    if ($("#recipient-memory").classList.contains("active")) {
+      recipientMemory.render(planId);
+      if (planId) $("#recipient-memory-status").textContent = "Gift plan updated.";
+    }
+  }
+});
+const recipientMemory = createRecipientMemory({
+  load: () => ({ plans: planner.giftPlans(), preferences: loadPreferences(), history: loadHistory() }),
+  formatPrice: price => formatPrice(price),
+  relationshipLabel(relationship, key) {
+    if (!relationship) {
+      try { relationship = JSON.parse(key)[1]; } catch { return ""; }
+    }
+    return [...$("#relationship").options].find(option => option.value === relationship)?.textContent ?? "";
+  },
+  showCalendar: date => planner.showDate(date),
+  openPlan: plan => planner.openEditor(plan)
+});
+const drawer = $("#site-drawer");
+const drawerButton = $("#open-site-drawer");
 
-function switchView(target) {
+drawerButton.addEventListener("click", () => {
+  drawer.showModal();
+  drawerButton.setAttribute("aria-expanded", "true");
+});
+drawer.addEventListener("close", () => drawerButton.setAttribute("aria-expanded", "false"));
+drawer.addEventListener("click", event => {
+  if (event.target === drawer && event.clientX > drawer.getBoundingClientRect().right) drawer.close();
+});
+
+function switchView(target, scrollToTop = true) {
+  if (target !== "concierge") stopDirectorySpotlight();
   $$(".view").forEach((view) => view.classList.toggle("active", view.id === target));
-  $$(".nav-link").forEach((button) => button.classList.toggle("active", button.dataset.target === target));
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  const navTarget = target === "gift-confirmation" ? "concierge" : target;
+  $$(".nav-link[data-target]").forEach((button) => {
+    const active = button.dataset.target === navTarget;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  });
+  if (scrollToTop) window.scrollTo({ top: 0 });
+  if (target === "method") {
+    renderRankingControls();
+    loadProviderSettings();
+  }
+  if (target === "planner") planner.render();
+  if (target === "recipient-memory") {
+    const hasResults = $("#results").classList.contains("active");
+    $("#memory-return").textContent = hasResults ? "← Back to recommendations" : "← Find gifts";
+    $("#recipient-memory-status").textContent = "";
+    recipientMemory.render();
+  }
+  queueDirectoryUpdate();
 }
 
-function showStep(step) {
+const directory = $("#result-directory");
+const directoryEntries = [...directory.querySelectorAll("a")].map(link => ({
+  link, section: document.getElementById(link.hash.slice(1))
+}));
+const directoryMotion = matchMedia("(prefers-reduced-motion: reduce)");
+let directoryFrame;
+let directoryArrivalFrame;
+let directoryDestination;
+let directorySpotlight;
+let directoryCurrentSection;
+let directoryScrollY = window.scrollY;
+let scrollSpotlightTimer;
+
+function stopDirectorySpotlight() {
+  cancelAnimationFrame(directoryArrivalFrame);
+  clearTimeout(scrollSpotlightTimer);
+  directoryDestination = undefined;
+  directorySpotlight?.cancel();
+}
+
+function queueDirectoryUpdate() {
+  if (directoryFrame !== undefined || !$("#concierge").classList.contains("active")
+    || !$("#results").classList.contains("active")) return;
+  directoryFrame = requestAnimationFrame(() => {
+    directoryFrame = undefined;
+    const visible = directoryEntries.filter(({ link }) => !link.parentElement.hidden);
+    const headerEdge = $(".site-header").getBoundingClientRect().bottom + 24;
+    const scrollY = window.scrollY;
+    const scrolled = scrollY !== directoryScrollY;
+    directoryScrollY = scrollY;
+    const nearBottom = scrollY > 0
+      && window.innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    const readingEdge = nearBottom ? window.innerHeight - 32 : headerEdge;
+    let current;
+    for (const entry of visible) {
+      if (entry.section.getBoundingClientRect().top <= readingEdge) current = entry;
+    }
+    const section = current?.section;
+    if (section !== directoryCurrentSection) {
+      directoryCurrentSection = section;
+      clearTimeout(scrollSpotlightTimer);
+      if (section && scrolled && !directoryDestination) {
+        // If a fast scroll passes several headings, emphasize only the last one reached.
+        scrollSpotlightTimer = setTimeout(() => {
+          const bounds = section.getBoundingClientRect();
+          const isVisible = bounds.bottom > headerEdge && bounds.top < window.innerHeight;
+          const alreadyPlaying = directorySpotlight?.effect?.target === section
+            && directorySpotlight.playState === "running";
+          if (isVisible && !alreadyPlaying) playDirectorySpotlight(section);
+        }, 110);
+      }
+    }
+    const activeLink = directoryDestination || current?.link || visible[0]?.link;
+    for (const { link } of directoryEntries) {
+      if (link === activeLink) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    }
+  });
+}
+
+function syncResultDirectory() {
+  for (const { link, section } of directoryEntries) {
+    link.parentElement.hidden = section.hidden
+      || (section.id === "result-trends" && !$("#result-trends-empty").hidden);
+  }
+  queueDirectoryUpdate();
+}
+
+function playDirectorySpotlight(section) {
+  directorySpotlight?.cancel();
+  const reduced = directoryMotion.matches;
+  const accent = getComputedStyle(section).getPropertyValue("--ef-accent-ink").trim();
+  const outline = { outlineStyle: "solid", outlineWidth: "2px", outlineOffset: "4px" };
+  const clear = { ...outline, outlineColor: "transparent" };
+  const marked = { ...outline, outlineColor: accent };
+  const keyframes = reduced
+    ? [marked, marked]
+    : [
+      { ...clear, transform: "scale(1)", easing: "cubic-bezier(.16, 1, .3, 1)" },
+      { ...marked, transform: "scale(1.04)", offset: .42, easing: "cubic-bezier(.4, 0, .2, 1)" },
+      { ...clear, transform: "scale(1)" }
+    ];
+  directorySpotlight = section.animate(keyframes, { duration: reduced ? 740 : 900 });
+}
+
+function revealDirectorySection(link, section) {
+  stopDirectorySpotlight();
+  const reduced = directoryMotion.matches;
+  const scrollMargin = parseFloat(getComputedStyle(section).scrollMarginTop);
+  const deadline = performance.now() + 1400;
+  const finish = () => {
+    directoryDestination = undefined;
+    directoryScrollY = window.scrollY;
+    queueDirectoryUpdate();
+  };
+  const emphasize = () => {
+    finish();
+    playDirectorySpotlight(section);
+  };
+  function waitForSection(time) {
+    const bounds = section.getBoundingClientRect();
+    const maxScroll = document.documentElement.scrollHeight - window.innerHeight;
+    const destination = Math.max(0, Math.min(maxScroll, window.scrollY + bounds.top - scrollMargin));
+    if (!bounds.width || time >= deadline) finish();
+    else if (Math.abs(window.scrollY - destination) <= 2) emphasize();
+    else directoryArrivalFrame = requestAnimationFrame(waitForSection);
+  }
+  directoryDestination = link;
+  queueDirectoryUpdate();
+  section.scrollIntoView({ block: "start", behavior: reduced ? "instant" : "smooth" });
+  if (reduced) emphasize();
+  else directoryArrivalFrame = requestAnimationFrame(waitForSection);
+}
+
+function jumpToResultSection(id, section = document.getElementById(id), focusTarget = section) {
+  const entry = directoryEntries.find(entry => entry.section.id === id);
+  if (!entry) return;
+  const { link, section: container } = entry;
+  if (container instanceof HTMLDetailsElement) {
+    container.open = true;
+    if (focusTarget === container) focusTarget = container.querySelector("summary");
+  }
+  if (location.hash !== link.hash) history.pushState(null, "", link.hash);
+  focusTarget.focus({ preventScroll: true });
+  revealDirectorySection(link, section);
+}
+
+directory.addEventListener("click", event => {
+  const link = event.target.closest("a");
+  if (!link || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  jumpToResultSection(link.hash.slice(1));
+});
+window.addEventListener("scroll", queueDirectoryUpdate, { passive: true });
+window.addEventListener("resize", queueDirectoryUpdate);
+$("#results").addEventListener("toggle", queueDirectoryUpdate, true);
+
+function updateProgress(step) {
+  $$("[data-stage]").forEach((item) => {
+    const stage = Number(item.dataset.stage);
+    item.classList.toggle("complete", stage < step);
+    if (stage === step) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  });
+  $("#progress-label").textContent = step > 3 ? "Recommendations ready" : `Step ${step} of 3`;
+}
+
+function showStep(step, moveFocus = true) {
+  stopDirectorySpotlight();
+  directoryCurrentSection = undefined;
   state.pendingSearch?.abort();
+  state.pendingChat?.abort();
   state.step = step;
   $$(".step-panel").forEach((panel) => panel.classList.toggle("active", Number(panel.dataset.step) === step));
   $("#results").classList.remove("active");
-  const labels = [
-    "Who are you shopping for?",
-    "What needs to fit?",
-    "What should we remember?"
-  ];
-  $("#progress-label").textContent = `Step ${step} of 3`;
-  $("#progress-name").textContent = labels[step - 1];
-  $("#progress-fill").style.width = `${(step / 3) * 100}%`;
-  $(".experience-shell").scrollIntoView({ behavior: "smooth", block: "start" });
+  updateProgress(step);
+  if (moveFocus) {
+    $(".step-panel.active h2").focus({ preventScroll: true });
+    $("#questionnaire").scrollIntoView({ block: "start" });
+  }
+}
+
+function newOption(value, label) {
+  return new Option(label, value);
+}
+
+function buildQuestionnaire() {
+  for (const control of [$("#budget"), $("#budget-slider")]) {
+    control.min = String(budgetLimits.min);
+    control.max = String(budgetLimits.max);
+  }
+  $("#interest-choices").innerHTML = [1, 2, 3].map(i => `
+    <div class="field-grid two-up interest-row">
+      <label>Interest ${i}<select data-interest-parent></select></label>
+      <label data-interest-detail hidden>Specific interest ${i}<select data-interest-child></select></label>
+    </div>`).join("");
+  $$("[data-interest-parent]").forEach(parent => {
+    parent.replaceChildren(newOption("", "Choose a category"), ...Object.entries(interestOptions)
+      .map(([key, [label]]) => newOption(key, label)));
+    parent.addEventListener("change", () => updateInterestOptions(parent));
+  });
+  $("#bundle-count").replaceChildren(...bundleSizes.map(size => newOption(String(size), String(size))));
+  $("#bundle-count").value = "3";
+  const now = new Date();
+  $("#needed-by").min = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+function updateInterestOptions(parent, selected = "") {
+  const details = $("[data-interest-detail]", parent.closest(".interest-row"));
+  const matches = Object.entries(interestOptions[parent.value]?.[1] ?? {});
+  const child = $("[data-interest-child]", details);
+  details.hidden = matches.length === 0;
+  child.replaceChildren(newOption("", "Any in this category"), ...matches.map(([value, label]) => newOption(value, label)));
+  child.value = selected;
 }
 
 function selectedInterests() {
-  return $$("input[name='interest']:checked").map((input) => input.value);
+  return [...new Set($$(".interest-row").map(row => {
+    const parent = $("[data-interest-parent]", row).value;
+    const child = $("[data-interest-child]", row).value;
+    return child ? parent + ":" + child : parent;
+  }).filter(Boolean))];
+}
+
+function setInterestControls(interests) {
+  const valid = interests.filter(interest => typeof interest === "string").map(interestParts).filter(Boolean);
+  $$("[data-interest-parent]").forEach((parent, index) => {
+    parent.value = valid[index]?.parent ?? "";
+    updateInterestOptions(parent, valid[index]?.child);
+  });
 }
 
 function readPreferences() {
   const name = $("#recipient-name").value.trim();
   const relationship = $("#relationship").value;
+  const years = $("#recipient-age").valueAsNumber;
+  const giftFormat = $("#gift-format").value;
+  const selected = selectedInterests().filter(tag => tag !== "flexible");
   return {
-    name: name || "your recipient",
+    name: name || unnamedRecipient,
     relationship,
     recipientKey: recipientKey(name, relationship),
-    interests: selectedInterests(),
-    budget: Number($("#budget").value),
+    interests: selected.length ? selected : ["flexible"],
+    budget: $("#budget").valueAsNumber,
     zip: $("#zip").value.trim(),
     neededBy: $("#needed-by").value,
     occasion: $("#occasion").value,
     occasionDate: $("#occasion-date").value,
     intent: $("#intent").value,
-    age: $("#age-group").value,
-    bundleCount: Number($("#bundle-count").value),
+    age: Number.isFinite(years) ? (years < 13 ? "child" : years < 18 ? "teen" : "adult") : state.savedAgeBand || "any",
+    ageYears: Number.isFinite(years) ? years : null,
+    giftFormat,
+    bundleCount: giftFormat === "individual" ? 1 : Number($("#bundle-count").value),
+    notes: $("#gift-preferences").value.trim(),
+    exclusions: $("#gift-exclusions").value.trim(),
     priority: $("input[name='priority']:checked").value
   };
 }
 
-function scoreProduct(product, prefs) {
-  const matches = product.tags.filter((tag) => prefs.interests.includes(tag)).length;
-  const fitScore = matches ? Math.min(100, 62 + matches * 19) : 28;
+function scoreProduct(product, prefs, trend) {
+  const matches = prefs.interests.filter(interest => product.tags.some(tag => interestsOverlap(tag, interest))).length;
+  const noteMatch = matchesGiftNotes(product.name, prefs.notes);
+  const fitScore = Math.min(100, (matches ? 62 + matches * 19 : 28) + (noteMatch ? 4 : 0));
   const budgetHeadroom = Math.max(0, prefs.budget - product.price);
   const budgetScore = product.price <= prefs.budget
     ? Math.min(100, 72 + (budgetHeadroom / prefs.budget) * 28)
@@ -75,21 +348,9 @@ function scoreProduct(product, prefs) {
   const ratingScore = product.rating ? 75 + (product.rating * 20 - 75) * reviewConfidence : 75;
   const valueScore = Math.round(budgetScore * 0.65 + ratingScore * 0.35);
 
-  const weights = {
-    meaning: { fit: 0.48, trend: 0.22, value: 0.18, delivery: 0.12 },
-    value: { fit: 0.32, trend: 0.18, value: 0.35, delivery: 0.15 },
-    speed: { fit: 0.32, trend: 0.18, value: 0.18, delivery: 0.32 }
-  }[prefs.priority === "meaning" && prefs.intent === "practical" ? "value" : prefs.priority];
-
-  const factors = [
-    [fitScore, weights.fit], [product.trendScore, weights.trend],
-    [valueScore, weights.value], [product.deliveryScore, weights.delivery]
-  ].filter(([score]) => score != null);
-  const weightedTotal = factors.reduce((sum, [score, weight]) => sum + score * weight, 0);
-  const usedWeights = factors.reduce((sum, [, weight]) => sum + weight, 0);
-  const score = Math.round(weightedTotal / usedWeights);
-
-  return { ...product, score, fitScore, valueScore, inBudget: product.price <= prefs.budget };
+  const weights = state.ranking ?? rankingDefaults[prefs.priority];
+  const { score, trendBonus } = rankingScore({ fit: fitScore, value: valueScore, delivery: product.deliveryScore }, weights, trend?.bonus);
+  return { ...product, score, fitScore, valueScore, trend: trendBonus > 0 ? { ...trend, bonus: trendBonus } : null, noteMatch };
 }
 
 function productArt(product) {
@@ -107,8 +368,7 @@ function productArt(product) {
 
 function scoreBreakdown(product) {
   const rows = [
-    ["Fit", product.fitScore], ["Trend", product.trendScore],
-    ["Value", product.valueScore], ["Delivery", product.deliveryScore]
+    ["Fit", product.fitScore], ["Value", product.valueScore], ["Delivery", product.deliveryScore]
   ].filter(([, score]) => score != null).map(([label, score]) => `
     <span class="score-${label.toLowerCase()}" style="--value:${score}%"><i></i><small>${label} ${score}</small></span>`);
   return `<div class="score-breakdown" aria-label="Score breakdown">${rows.join("")}</div>`;
@@ -126,16 +386,12 @@ function liveProduct(item) {
     "search-in-stock": "Listed in stock · check local availability",
     unknown: "Check availability at Walmart"
   };
-  const matchLabels = item.tags.map(tag => ({
-    music: "music", gaming: "movies and gaming", sports: "sports", memories: "family memories",
-    coffee: "coffee and treats", wellness: "wellness", food: "food and dining", flexible: "choosing their own gift"
-  })[tag]).filter(Boolean);
+  const matchLabels = item.tags.map(interestLabel).filter(Boolean);
   return {
     ...item,
     shortName: item.name,
     color: "sky",
     art: "giftcard",
-    trendScore: null,
     deliveryScore: item.twoDayShipping ? 85 : null,
     delivery: availability[item.availability],
     reason: `Found in the search for ${matchLabels.join(" and ")}.${item.twoDayShipping ? " Listing mentions two-day shipping." : ""}`
@@ -161,69 +417,100 @@ async function loadCatalog(prefs, signal, fresh) {
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const formatPrice = (price) => currency.format(price);
+const comparison = createGiftComparison({ formatPrice, escapeHtml, onChange: syncResultDirectory });
 
 function renderBundles(products, prefs) {
   $("#bundles").hidden = prefs.bundleCount < 2;
   const bundles = suggestBundles(products, { ...prefs, count: prefs.bundleCount });
+  state.bundles = bundles;
   $("#bundle-summary").textContent = bundles.length
     ? "These are separate listings. Totals exclude taxes and shipping."
     : prefs.bundleCount > 1 ? `No ${prefs.bundleCount}-item bundle fits ${formatPrice(prefs.budget)}. Try fewer items or a higher budget.` : "";
-  $("#bundle-cards").innerHTML = bundles.map(bundle => `
+  $("#bundle-cards").innerHTML = bundles.map((bundle, index) => `
     <article class="bundle-card">
       <h4>${bundle.items.length} gifts · ${formatPrice(bundle.totalCents / 100)} subtotal</h4>
       <ul>${bundle.items.map(item => `
         <li><a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(item.shortName)}</a>
           <span>${formatPrice(item.price)}</span></li>`).join("")}</ul>
+      <button class="secondary-button" type="button" data-review-bundle="${index}" aria-label="Review bundle ${index + 1}">Review bundle</button>
     </article>`).join("");
 }
 
-function renderComparison(products) {
-  $("#price-comparison").hidden = products.length < 2;
-  $("#comparison-rows").innerHTML = `<ul>${[...products].sort((a, b) => a.price - b.price).slice(0, 8).map(item => `
-    <li><a href="${escapeHtml(item.sourceUrl)}" target="_blank" rel="noreferrer">${escapeHtml(item.shortName)}</a>
-      <span>${formatPrice(item.price)}${item.wasPrice ? ` <del>${formatPrice(item.wasPrice)}</del>` : ""}</span></li>`).join("")}</ul>`;
+function updateTrendFilter(resetScroll = false) {
+  const matching = state.trendMatches.get(state.trendFilter);
+  const count = matching?.size ?? state.results.length;
+  $("#product-list-count").textContent = count + (count === 1 ? " product" : " products");
+  $("#trend-product-filter").hidden = !matching;
+  $("#trend-product-filter-label").textContent = matching
+    ? (count ? "Showing gifts related to “" + state.trendFilter + "”" : "No current gifts match “" + state.trendFilter + "”")
+    : "";
+  for (const card of $$("[data-result-product-id]")) {
+    const matchesFilter = matching?.has(card.dataset.resultProductId);
+    card.hidden = Boolean(matching && !matchesFilter);
+    const link = $("[data-product-to-trend]", card);
+    if (link) {
+      const term = matchesFilter ? state.trendFilter : link.dataset.defaultTrend;
+      link.dataset.productToTrend = term;
+      link.textContent = "View search trend · " + term;
+    }
+  }
+  if (resetScroll) $("#result-scroll").scrollTop = 0;
 }
 
-function renderResults(prefs, catalog, error, keepMessage = false) {
+function renderResults(prefs, catalog, error, keepScroll = false, resetComparison = false) {
   const products = catalog ? catalog.products.map(liveProduct) : window.GIFT_PRODUCTS;
   const history = loadHistory();
-  const inBudget = products.map(product => scoreProduct(product, prefs)).filter(product => product.inBudget);
-  const { eligible, excluded } = partitionGiftCandidates(inBudget, history, prefs.recipientKey);
+  const inBudget = products.filter(product => Number.isFinite(product.price) && product.price <= prefs.budget);
+  const { eligible: unpurchased, excluded } = partitionGiftCandidates(inBudget, history, prefs.recipientKey);
+  const candidates = unpurchased.filter(product => !matchesGiftNotes(product.name, prefs.exclusions));
+  const searchDate = new Date().toISOString().slice(0, 10);
+  const eligible = candidates.map(product => scoreProduct(product, prefs, catalog ? productTrend(product, prefs, searchDate) : null));
   eligible.sort((a, b) => b.score - a.score || Number(a.sponsored === true) - Number(b.sponsored === true) || a.price - b.price);
-  const selected = keepMessage && state.selectedProduct
-    ? eligible.find(product => product.id === state.selectedProduct.id)
-    : null;
-  state.results = eligible.slice(0, 6);
-  state.selectedProduct = selected || state.results[0] || null;
+  state.results = eligible;
 
   $("#results-title").textContent = `Best matches for ${prefs.name}`;
-  const budgetSummary = state.results.length
-    ? `Showing ${state.results.length} of ${eligible.length} options within $${prefs.budget}.`
-    : `No matching items within $${prefs.budget}. Edit your answers to widen the search.`;
+  const budgetSummary = eligible.length
+    ? `${eligible.length} ${eligible.length === 1 ? "option" : "options"} within ${formatPrice(prefs.budget)}.`
+    : `No matching items within ${formatPrice(prefs.budget)}. Use chat or edit your answers to widen the search.`;
   const checkedAt = catalog?.checkedAt ? new Date(catalog.checkedAt).toLocaleString() : null;
   const source = catalog?.source === "serpapi-walmart" ? "SerpApi Walmart Search" : "Walmart I/O";
   const sourceSummary = catalog
     ? `${source}.${checkedAt ? ` Oldest result captured ${checkedAt}.` : ""}${catalog.localized ? ` Local offers checked for ZIP ${prefs.zip} where available.` : " Check local stock at Walmart."}${catalog.partial ? " Some interests could not be searched." : ""} Confirm arrival dates at checkout.`
     : `${error === "SERPAPI_RATE_LIMITED" ? "Search quota reached." : "Live search is unavailable."} Showing the December 3, 2026 demo snapshot. Check current prices and availability at Walmart.`;
-  $("#results-summary").textContent = `${budgetSummary} ${sourceSummary}`;
+  $("#results-summary").textContent = `${budgetSummary} ${sourceSummary}${state.ranking ? " Custom ranking weights applied." : ""}`;
+  const excludedByNotes = unpurchased.length - candidates.length;
+  const exclusionSummary = $("#exclusion-summary");
+  exclusionSummary.hidden = excludedByNotes === 0;
+  exclusionSummary.textContent = excludedByNotes
+    ? `Filtered ${excludedByNotes} ${excludedByNotes === 1 ? "listing" : "listings"} based on your exclusions.` : "";
   const summary = $("#memory-summary");
   summary.hidden = excluded.length === 0;
   summary.textContent = excluded.length
     ? `Skipped ${excluded.length} ${excluded.length === 1 ? "gift" : "gifts"} marked as purchased for ${prefs.name}. See Gift history to review.`
     : "";
-  $(".message-studio").hidden = !state.results.length;
-  $("#gift-reminder").hidden = !prefs.occasionDate;
+  $("#product-list").hidden = !state.results.length;
   renderBundles(eligible, prefs);
-  renderComparison(eligible);
+  const rankedTerms = eligible.map(product => product.trend?.term).filter(Boolean);
+  const views = trendViewsFor(prefs.interests, rankedTerms);
+  const terms = [...new Set(views.flatMap(view => view.series.map(series => series.term)))];
+  state.trendMatches = new Map(terms.map(term => [
+    term, new Set(eligible.filter(product => matchesTrendKeyword(product, term)).map(product => String(product.id)))
+  ]));
+  if (!state.trendMatches.has(state.trendFilter)) state.trendFilter = null;
+  renderResultTrends(views, state.trendMatches);
 
   const saved = new Set(history.filter(entry => entry.recipient === prefs.recipientKey && entry.status === "saved")
     .map(entry => entry.product));
-  $("#result-cards").innerHTML = state.results.map((product, index) => `
-    <article class="product-card ${index === 0 ? "top-match" : ""}">
+  $("#result-cards").innerHTML = state.results.map((product, index) => {
+    const relatedTrend = terms.find(term => term === product.trend?.term)
+      ?? terms.find(term => state.trendMatches.get(term).has(String(product.id)));
+    const trendBoost = product.trend ? Number(product.trend.bonus.toFixed(2)) : 0;
+    return `
+    <article class="product-card ${index === 0 ? "top-match" : ""}" data-result-product-id="${escapeHtml(product.id)}">
       <div class="product-visual ${product.color}">
         ${index === 0 ? '<span class="match-label">Top match</span>' : ""}
         ${product.thumbnail ? `<img class="product-thumbnail" src="${escapeHtml(product.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : productArt(product)}
-        <div class="match-score"><strong>${product.score}</strong><small>match</small></div>
+        <div class="match-score"><strong>${Math.round(product.score)}</strong><small>match</small></div>
       </div>
       <div class="product-copy">
         <p class="product-meta">${escapeHtml(product.delivery)}</p>
@@ -235,40 +522,140 @@ function renderResults(prefs, catalog, error, keepMessage = false) {
         </div>
         ${product.seller || product.sponsored ? `<p class="seller-label">${product.seller ? `Sold by ${escapeHtml(product.seller)}` : ""}${product.sponsored ? " · Sponsored listing" : ""}</p>` : ""}
         <p class="reason">${escapeHtml(product.reason)}</p>
+        ${product.noteMatch ? '<p class="reason">Matches a preference you entered.</p>' : ""}
+        ${product.trend || relatedTrend ? `<div class="trend-evidence">
+          ${product.trend ? `<strong>${trendBoost ? "Trend boost +" + trendBoost + (trendBoost === 1 ? " point" : " points") : "Trend boost &lt;0.01 point"}</strong>
+          <span>“${escapeHtml(product.trend.term)}” rose in U.S. Google searches, ${researchWindow.label}. Research score ${product.trend.score}/100.</span>` : ""}
+          ${relatedTrend ? `<button type="button" class="message-link" data-default-trend="${escapeHtml(relatedTrend)}" data-product-to-trend="${escapeHtml(relatedTrend)}">View search trend · ${escapeHtml(relatedTrend)}</button>` : ""}
+          </div>` : ""}
         ${scoreBreakdown(product)}
         <div class="card-actions">
           <a href="${escapeHtml(product.sourceUrl)}" target="_blank" rel="noreferrer" class="product-link">View at Walmart</a>
-          <button type="button" class="message-link" data-product="${escapeHtml(product.id)}">Use in message</button>
+          <button type="button" class="message-link compare-product" data-compare-product="${escapeHtml(giftKey(product))}" aria-label="Compare ${escapeHtml(product.shortName)}" aria-pressed="false">Compare</button>
+          <button type="button" class="secondary-button" data-review-product="${escapeHtml(product.id)}" aria-label="Review gift: ${escapeHtml(product.shortName)}">Review gift</button>
+          <button type="button" class="message-link" data-plan-product="${escapeHtml(product.id)}">Schedule purchase</button>
         </div>
         ${prefs.recipientKey ? `<div class="memory-actions" data-memory-product="${escapeHtml(product.id)}">
           <button type="button" class="message-link" data-memory-action="saved" aria-pressed="${saved.has(giftKey(product))}">Save gift</button>
           <button type="button" class="message-link" data-memory-action="purchased">Mark as purchased</button>
         </div>` : ""}
       </div>
-    </article>`).join("");
+    </article>`;
+  }).join("");
 
-  if (!selected) updateMessage();
+  updateTrendFilter(!keepScroll);
+  comparison.setProducts(eligible, Boolean(catalog), resetComparison);
 }
 
-function updateMessage() {
-  const prefs = state.lastPreferences ?? readPreferences();
-  const product = state.selectedProduct || state.results[0];
-  if (!product) return;
+function giftMessage({ prefs, items, tone }) {
   const opening = {
     birthday: "Happy birthday",
     holiday: "Happy holidays",
+    christmas: "Merry Christmas",
+    anniversary: "Happy anniversary",
+    "mothers-day": "Happy Mother’s Day",
+    "fathers-day": "Happy Father’s Day",
+    "valentines-day": "Happy Valentine’s Day",
+    graduation: "Congratulations on your graduation",
+    wedding: "Congratulations",
     "thank-you": "Thank you"
   }[prefs.occasion];
-  const greeting = opening ? `${opening}, ${prefs.name}!` : `Hi ${prefs.name}!`;
+  const name = prefs.name === unnamedRecipient ? "" : prefs.name;
+  const greeting = opening ? `${opening}${name ? `, ${name}` : ""}!` : name ? `Hi ${name}!` : "Hi!";
   const thought = prefs.intent === "practical" ? "I hope this makes an everyday moment a little easier."
     : prefs.intent === "sharing" ? "I thought this would be fun to share." : "I picked this with you in mind.";
-  const gift = product.shortName.split(/,| – | - /)[0].slice(0, 65).trim();
+  const gift = items[0].name.split(/,| – | - /)[0].slice(0, 65).trim() || items[0].name;
+  const chosen = items.length === 1 ? `the ${gift}` : "these gifts";
   const messages = {
-    warm: `${greeting} I thought the ${gift} would suit you. ${thought}`,
-    playful: `${greeting} I saw this and knew it belonged with you. Consider this your excuse to treat yourself today!`,
-    short: `${greeting} Saw this and thought of you. Hope you love it!`
+    warm: `${greeting} I thought ${chosen} would suit you. ${thought}`,
+    playful: `${greeting} ${items.length === 1 ? "I saw this and knew it belonged with you." : "I saw these and knew they belonged with you."} Consider this your excuse to treat yourself today!`,
+    short: `${greeting} I hope you enjoy ${items.length === 1 ? "your gift" : "these gifts"}!`
   };
-  $("#gift-message").value = messages[state.tone];
+  return messages[tone].slice(0, 400);
+}
+
+function syncMessageTone(tone) {
+  $$("[data-tone]").forEach(button => {
+    const selected = button.dataset.tone === tone;
+    button.classList.toggle("active", selected);
+    button.setAttribute("aria-pressed", String(selected));
+  });
+}
+
+function resetConfirmationStatus() {
+  $("#confirmation-status").textContent = "";
+}
+
+function confirmationItem(product) {
+  return { key: giftKey(product), name: product.shortName || product.name, priceCents: Math.round(product.price * 100) };
+}
+
+function renderConfirmationItems(draft) {
+  const { items, prefs } = draft;
+  $("#confirmation-items").replaceChildren(...items.map(item => {
+    const row = document.createElement("li");
+    const name = document.createElement("span");
+    const price = document.createElement("strong");
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "secondary-button";
+    remove.textContent = "Remove";
+    remove.dataset.removeGift = item.key;
+    remove.disabled = items.length === 1;
+    remove.setAttribute("aria-label", `Remove ${item.name}`);
+    name.textContent = item.name;
+    price.textContent = formatPrice(item.priceCents / 100);
+    row.append(name, price, remove);
+    return row;
+  }));
+  const subtotal = items.reduce((sum, item) => sum + item.priceCents, 0);
+  const overBudget = subtotal - Math.round(prefs.budget * 100);
+  $("#confirmation-subtotal").textContent = formatPrice(subtotal / 100);
+  $("#confirmation-budget-note").textContent = overBudget > 0 ? `This plan is ${formatPrice(overBudget / 100)} above your budget.` : "";
+  const selected = new Set(items.map(item => item.key));
+  const candidates = new Map();
+  for (const product of state.results) {
+    const item = confirmationItem(product);
+    if (!selected.has(item.key) && !candidates.has(item.key)) candidates.set(item.key, item);
+  }
+  const picker = $("#confirmation-product");
+  const placeholder = new Option(candidates.size ? "Choose from your recommendations" : "No other recommended gifts", "");
+  picker.replaceChildren(placeholder, ...[...candidates.values()].map(item =>
+    new Option(`${item.name} · ${formatPrice(item.priceCents / 100)}`, item.key)));
+  picker.disabled = !candidates.size;
+  $("#confirmation-add-product").disabled = true;
+}
+
+function openGiftConfirmation(products, trigger) {
+  const prefs = state.lastPreferences;
+  const defaultDate = prefs.neededBy || prefs.occasionDate || "";
+  const items = [...new Map(products.map(product => {
+    const item = confirmationItem(product);
+    return [item.key, item];
+  })).values()];
+  const key = JSON.stringify([prefs.recipientKey, prefs.occasion, prefs.intent, defaultDate, items.map(item => item.key)]);
+  const draft = state.giftDrafts.get(key) ?? { id: crypto.randomUUID(), date: defaultDate, tone: "warm", items };
+  if (draft.savedDate !== undefined && draft.date === draft.savedDate) {
+    const savedPlan = planner.giftPlans().find(plan => plan.id === draft.id);
+    if (savedPlan) draft.date = draft.savedDate = savedPlan.date;
+  }
+  draft.prefs = prefs;
+  draft.message ??= giftMessage(draft);
+  state.giftDrafts.set(key, draft);
+  state.confirmation = { draft, trigger, scrollTop: window.scrollY, listScroll: $("#result-scroll").scrollTop };
+
+  const recipient = $("#gift-confirmation-recipient");
+  recipient.hidden = prefs.name === unnamedRecipient;
+  recipient.textContent = `For ${prefs.name}`;
+  renderConfirmationItems(draft);
+  $("#confirmation-date").value = draft.date;
+  $("#gift-message").value = draft.message;
+  $("#copy-message").textContent = "Copy message";
+  syncMessageTone(draft.tone);
+  resetConfirmationStatus();
+  switchView("gift-confirmation", false);
+  window.scrollTo({ top: 0, behavior: "instant" });
+  $("#gift-confirmation-title").focus({ preventScroll: true });
 }
 
 function loadPreferences() {
@@ -281,11 +668,17 @@ function loadPreferences() {
 
 function applyStyle(style) {
   if (!style) return;
-  $("#budget").value = style.budget;
-  $("#budget-output").value = `$${$("#budget").value}`;
+  if (isSupportedBudget(Number(style.budget))) {
+    $("#budget").value = String(style.budget);
+    $("#budget-slider").value = String(style.budget);
+  }
   const priority = $$("input[name='priority']").find(option => option.value === style.priority);
   if (priority) priority.checked = true;
-  if ([1, 2, 3].includes(style.bundleCount)) $("#bundle-count").value = style.bundleCount;
+  const size = Number(style.bundleCount);
+  if (bundleSizes.includes(size)) $("#bundle-count").value = size;
+  $("#gift-format").value = ["individual", "bundle", "either"].includes(style.giftFormat)
+    ? style.giftFormat : bundleSizes.includes(size) ? "bundle" : "individual";
+  $("#bundle-size-field").hidden = $("#gift-format").value === "individual";
 }
 
 function restoreRecipientStyle(prefs) {
@@ -304,7 +697,7 @@ function savePreferences() {
   const prefs = readPreferences();
   const recipientStyles = { ...loadPreferences().recipientStyles };
   if ($("#remember-style").checked) {
-    payload.style = { budget: prefs.budget, priority: prefs.priority, bundleCount: prefs.bundleCount };
+    payload.style = { budget: prefs.budget, priority: prefs.priority, giftFormat: prefs.giftFormat, bundleCount: prefs.bundleCount };
   }
   if ($("#remember-recipient").checked && prefs.recipientKey) {
     payload.recipient = {
@@ -314,6 +707,9 @@ function savePreferences() {
       occasion: prefs.occasion,
       occasionDate: prefs.occasionDate,
       age: prefs.age,
+      ageYears: prefs.ageYears,
+      notes: prefs.notes,
+      exclusions: prefs.exclusions,
       intent: prefs.intent
     };
   }
@@ -341,17 +737,24 @@ function restorePreferences() {
       $("#recipient-name").value = payload.recipient.name;
       $("#relationship").value = payload.recipient.relationship;
       if (Array.isArray(payload.recipient.interests)) {
-        const interests = payload.recipient.interests.slice(0, 3);
-        $$("input[name='interest']").forEach(input => { input.checked = interests.includes(input.value); });
+        setInterestControls(payload.recipient.interests);
       }
       for (const [id, value] of [
-        ["occasion", payload.recipient.occasion], ["age-group", payload.recipient.age], ["intent", payload.recipient.intent]
+        ["occasion", payload.recipient.occasion], ["intent", payload.recipient.intent]
       ]) {
         const select = $("#" + id);
         if ([...select.options].some(option => option.value === value)) select.value = value;
       }
       if (/^\d{4}-\d{2}-\d{2}$/.test(payload.recipient.occasionDate ?? "")) {
         $("#occasion-date").value = payload.recipient.occasionDate;
+      }
+      if (Number.isInteger(payload.recipient.ageYears) && payload.recipient.ageYears >= 0 && payload.recipient.ageYears <= 120) {
+        $("#recipient-age").value = payload.recipient.ageYears;
+      } else if (["child", "teen", "adult"].includes(payload.recipient.age)) {
+        state.savedAgeBand = payload.recipient.age;
+      }
+      for (const [id, value] of [["gift-preferences", payload.recipient.notes], ["gift-exclusions", payload.recipient.exclusions]]) {
+        if (typeof value === "string") $("#" + id).value = value;
       }
       $("#remember-recipient").checked = true;
     }
@@ -412,22 +815,124 @@ function rerenderMemoryResults() {
   }
 }
 
+function renderRankingControls() {
+  const priority = state.lastPreferences?.priority ?? $("input[name='priority']:checked").value;
+  const weights = state.ranking ?? rankingDefaults[priority];
+  for (const [key, value] of Object.entries(weights)) {
+    $("#ranking-settings").elements.namedItem(key).value = value;
+  }
+}
+
+function saveRankingSettings(settings) {
+  state.ranking = settings;
+  const status = $("#weight-status");
+  try {
+    if (settings) localStorage.setItem(rankingStorage, JSON.stringify(settings));
+    else localStorage.removeItem(rankingStorage);
+    status.textContent = settings ? "Weights saved for this browser." : "Questionnaire defaults restored.";
+  } catch {
+    status.textContent = "Weights applied for this session.";
+  }
+  renderRankingControls();
+  rerenderMemoryResults();
+}
+
+function showProviderKeyStatus(data, message) {
+  const labels = { settings: "Saved in Settings", site: "Configured in site secrets", missing: "No key configured" };
+  for (const provider of ["serpapi", "openai"]) {
+    const input = $("#" + provider + "-key");
+    const status = $("#" + provider + "-key-status");
+    status.textContent = labels[data[provider]] ?? "";
+    input.placeholder = data[provider] === "missing" ? "Enter API key" : "Enter a replacement key";
+  }
+  $("#provider-status").textContent = message;
+  $("#provider-sign-in").hidden = true;
+  $("#provider-settings").hidden = false;
+}
+
+async function loadProviderSettings() {
+  try {
+    const response = await fetch("/api/concierge/settings", { cache: "no-store" });
+    if (response.ok) {
+      showProviderKeyStatus(await response.json(), "Keys are encrypted on the server. Replacements apply to the public site.");
+      return;
+    }
+    $("#provider-settings").hidden = true;
+    $("#provider-sign-in").hidden = response.status !== 401;
+    $("#provider-status").textContent = response.status === 401 ? "Sign in as the site owner to manage API keys."
+      : response.status === 403 ? "API keys are managed by the site owner." : "API key settings are temporarily unavailable.";
+  } catch {
+    $("#provider-status").textContent = "API key settings are temporarily unavailable.";
+  }
+}
+
+$("#ranking-settings").addEventListener("submit", event => {
+  event.preventDefault();
+  const settings = validRankSettings(Object.fromEntries([...new FormData(event.currentTarget)]
+    .map(([key, value]) => [key, Number(value)])));
+  if (settings) saveRankingSettings(settings);
+  else $("#weight-status").textContent = "Give at least one ranking factor a positive weight.";
+});
+
+$("#reset-weights").addEventListener("click", () => saveRankingSettings(null));
+
+$("#provider-settings").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = $("#save-provider-keys");
+  const status = $("#provider-status");
+  if (button.disabled) return;
+  const keys = Object.fromEntries([...new FormData(form)].map(([name, value]) => [name, value.trim()]).filter(([, value]) => value));
+  if (!Object.keys(keys).length) {
+    status.textContent = "Enter at least one replacement key.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Saving API keys…";
+  try {
+    const response = await fetch("/api/concierge/settings", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(keys)
+    });
+    if (response.ok) {
+      const result = await response.json();
+      form.reset();
+      showProviderKeyStatus(result, "API keys saved. New searches and chat requests use the updated keys.");
+    } else {
+      status.textContent = response.status === 400 ? "Check the format of the keys you entered."
+        : response.status === 401 || response.status === 403 ? "Sign in as the site owner to save API keys."
+        : "The keys could not be saved. Try again.";
+    }
+  } catch {
+    status.textContent = "The keys could not be saved. Try again.";
+  } finally {
+    button.disabled = false;
+  }
+});
+
 document.addEventListener("click", (event) => {
   const navTarget = event.target.closest("[data-target]");
-  if (navTarget) switchView(navTarget.dataset.target);
+  if (navTarget) {
+    event.preventDefault();
+    const fromDrawer = drawer.contains(navTarget);
+    if (fromDrawer) drawer.close();
+    switchView(navTarget.dataset.target);
+    if (fromDrawer) {
+      const view = document.getElementById(navTarget.dataset.target);
+      document.getElementById(view.getAttribute("aria-labelledby")).focus({ preventScroll: true });
+    }
+  }
 
   const next = event.target.closest("[data-next]");
   if (next) {
-    if (state.step === 1 && (selectedInterests().length < 1 || selectedInterests().length > 3)) {
-      $("#interest-error").textContent = "Choose one to three interests.";
-      return;
-    }
-    $("#interest-error").textContent = "";
+    if (state.step === 1 && !$("#recipient-age").reportValidity()) return;
+    if (state.step === 1 && !$("#occasion-date").reportValidity()) return;
+    if (state.step === 2 && !$("#budget").reportValidity()) return;
     if (state.step === 2 && $("#zip").value.trim() && !/^\d{5}$/.test($("#zip").value.trim())) {
       $("#zip").setCustomValidity("Enter a five-digit U.S. ZIP code.");
       $("#zip").reportValidity();
       return;
     }
+    if (state.step === 2 && !$("#needed-by").reportValidity()) return;
     if (state.step === 1) restoreRecipientStyle(readPreferences());
     showStep(Number(next.dataset.next));
   }
@@ -435,12 +940,40 @@ document.addEventListener("click", (event) => {
   const back = event.target.closest("[data-back]");
   if (back) showStep(Number(back.dataset.back));
 
-  const productButton = event.target.closest("[data-product]");
-  if (productButton) {
-    state.selectedProduct = state.results.find((product) => product.id === productButton.dataset.product);
-    updateMessage();
-    $(".message-studio").scrollIntoView({ behavior: "smooth", block: "center" });
+  const trendLink = event.target.closest("[data-product-to-trend]");
+  if (trendLink) {
+    const match = selectResultTrend(trendLink.dataset.productToTrend);
+    if (match) jumpToResultSection("result-trends", match.article, match.node);
   }
+
+  const trendProducts = event.target.closest("[data-trend-to-products]");
+  if (trendProducts && state.trendMatches.get(trendProducts.dataset.trendToProducts)?.size) {
+    state.trendFilter = trendProducts.dataset.trendToProducts;
+    updateTrendFilter(true);
+    jumpToResultSection("product-list");
+  }
+
+  const productButton = event.target.closest("[data-review-product]");
+  if (productButton) {
+    const product = state.results.find(item => item.id === productButton.dataset.reviewProduct);
+    if (product) openGiftConfirmation([product], productButton);
+  }
+  const bundleButton = event.target.closest("[data-review-bundle]");
+  if (bundleButton) {
+    const bundle = state.bundles[bundleButton.dataset.reviewBundle];
+    if (bundle) openGiftConfirmation(bundle.items, bundleButton);
+  }
+  const planButton = event.target.closest("[data-plan-product]");
+  if (planButton) {
+    const product = state.results.find(item => item.id === planButton.dataset.planProduct);
+    if (product) planner.openEditor({ title: "Buy " + product.shortName, date: state.lastPreferences?.neededBy }, true);
+  }
+});
+
+$("#clear-trend-filter").addEventListener("click", () => {
+  state.trendFilter = null;
+  updateTrendFilter(true);
+  $("#product-list").focus({ preventScroll: true });
 });
 
 $("#result-cards").addEventListener("click", event => {
@@ -476,6 +1009,7 @@ $("#result-cards").addEventListener("click", event => {
 });
 
 $("#open-history").addEventListener("click", () => {
+  drawer.close();
   $("#history-status").textContent = "";
   renderHistory();
   $("#history-dialog").showModal();
@@ -504,22 +1038,66 @@ $("#history-list").addEventListener("click", event => {
 });
 
 $("#budget").addEventListener("input", (event) => {
-  $("#budget-output").value = `$${event.target.value}`;
+  if (isSupportedBudget(event.target.valueAsNumber)) $("#budget-slider").value = event.target.value;
 });
+$("#budget-slider").addEventListener("input", event => { $("#budget").value = event.target.value; });
 
 $("#zip").addEventListener("input", event => event.target.setCustomValidity(""));
+$("#gift-format").addEventListener("change", event => {
+  $("#bundle-size-field").hidden = event.target.value === "individual";
+});
+for (const selector of ["#recipient-name", "#relationship", "#recipient-age"]) {
+  $(selector).addEventListener("input", () => { state.savedAgeBand = ""; });
+}
 
-async function runSearch(prefs, fresh = false) {
-  if (state.pendingSearch) return;
+function appendChatMessage(text, user = false) {
+  const log = $("#refine-log");
+  const message = document.createElement("p");
+  const author = document.createElement("strong");
+  message.className = user ? "refine-message user" : "refine-message";
+  author.textContent = user ? "You" : "Concierge";
+  message.append(author, document.createTextNode(text));
+  log.append(message);
+  log.scrollTop = log.scrollHeight;
+  state.recentChat = [...state.recentChat, { role: user ? "user" : "assistant", text }].slice(-4);
+}
+
+function startRefinementChat() {
+  state.lastRefinement = null;
+  state.giftDrafts.clear();
+  state.confirmation = null;
+  state.trendFilter = null;
+  $("#refine-change-status").textContent = "";
+  renderRefinementChange();
+  $("#refine-log").replaceChildren();
+  $("#refine-input").value = "";
+  state.recentChat = [];
+  appendChatMessage("Tell me what to change. You can adjust your budget, interests, occasion, gift format, priorities, or words to prefer or avoid.");
+}
+
+function setRefineBusy(label) {
+  $("#refine-send").disabled = Boolean(label);
+  $("#undo-refinement").disabled = Boolean(label);
+  $("#refine-send").textContent = label || "Send";
+  $$("[data-refinement]").forEach(button => { button.disabled = Boolean(label); });
+}
+
+async function runSearch(prefs, { fresh = false, fromChat = false } = {}) {
+  if (state.pendingSearch || state.pendingChat) return false;
   const controller = new AbortController();
   state.pendingSearch = controller;
   const submit = $("#gift-form button[type='submit']");
   const refresh = $("#refresh-prices");
   refresh.disabled = true;
   submit.disabled = true;
+  setRefineBusy("Checking…");
   submit.textContent = "Checking Walmart…";
   refresh.textContent = "Checking Walmart…";
-  if (!fresh) savePreferences();
+  if (!fresh && !fromChat) {
+    $("#reminder-date").value = prefs.occasionDate;
+    savePreferences();
+    startRefinementChat();
+  }
   let catalog = null;
   let error = null;
   try {
@@ -533,39 +1111,254 @@ async function runSearch(prefs, fresh = false) {
     submit.textContent = "Find gifts";
     refresh.disabled = false;
     refresh.textContent = "Refresh prices";
+    setRefineBusy("");
   }
-  if (controller.signal.aborted) return;
+  if (controller.signal.aborted) return false;
   state.lastPreferences = prefs;
   state.lastCatalog = catalog;
   state.lastError = error;
   $("#memory-status").textContent = "";
-  renderResults(prefs, catalog, error);
+  renderResults(prefs, catalog, error, fromChat, !fresh && !fromChat);
   $$(".step-panel").forEach((panel) => panel.classList.remove("active"));
   $("#results").classList.add("active");
-  $("#progress-label").textContent = "Recommendations ready";
-  $("#progress-name").textContent = catalog ? "Ranked by recipient fit and value" : "Demo snapshot";
-  $("#progress-fill").style.width = "100%";
-  $("#results").scrollIntoView({ behavior: "smooth", block: "start" });
+  queueDirectoryUpdate();
+  updateProgress(4);
+  if (!fromChat) {
+    $("#results-title").focus({ preventScroll: true });
+    $("#questionnaire").scrollIntoView({ block: "start" });
+  }
+  return true;
+}
+
+async function requestChatRefinement(message, recent, signal) {
+  const response = await fetch("/api/concierge/refine", {
+    method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(16500)]),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      message, recent: recent.map(turn => ({ ...turn, text: turn.text.slice(0, 240) })),
+      preferences: validatedChatOptions(state.lastPreferences),
+      products: state.results.slice(0, 4).map(product => ({ name: product.name, price: product.price }))
+    })
+  });
+  const output = await response.json().catch(() => ({}));
+  if (!response.ok || typeof output.reply !== "string") throw new Error(output.code || "CHAT_UNAVAILABLE");
+  return output;
+}
+
+function syncRefinementForm(preferences) {
+  applyStyle(preferences);
+  setInterestControls(preferences.interests);
+  $("#occasion").value = preferences.occasion;
+  $("#intent").value = preferences.intent;
+  $("#gift-preferences").value = preferences.notes;
+  $("#gift-exclusions").value = preferences.exclusions;
+}
+
+function renderRefinementChange() {
+  const fields = state.lastRefinement?.diff ?? [];
+  $("#refine-changes").hidden = fields.length === 0;
+  $("#review-refinement").hidden = fields.length === 0;
+  $("#refine-change-values").innerHTML = fields.map(change => `<div>
+    <dt>${escapeHtml(change.label)}</dt>
+    <dd><span>${escapeHtml(change.before)}</span> <span aria-hidden="true">→</span> <span class="visually-hidden">to</span> <strong>${escapeHtml(change.after)}</strong></dd>
+  </div>`).join("");
+}
+
+$("#review-refinement").addEventListener("click", event => {
+  event.preventDefault();
+  jumpToResultSection("result-overview", $("#refine-changes"), $("#refine-changes-title"));
+});
+
+$("#undo-refinement").addEventListener("click", () => {
+  if (!state.lastRefinement || state.pendingSearch || state.pendingChat) return;
+  const { preferences, catalog, error } = state.lastRefinement;
+  state.lastRefinement = null;
+  state.lastPreferences = preferences;
+  state.lastCatalog = catalog;
+  state.lastError = error;
+  syncRefinementForm(preferences);
+  renderResults(preferences, catalog, error, true);
+  $("#result-scroll").scrollTop = 0;
+  renderRefinementChange();
+  $("#refine-change-status").textContent = "Previous shopping criteria and results restored.";
+  appendChatMessage("Undid the last change and restored your previous shopping criteria.");
+  $("#results-title").focus({ preventScroll: true });
+});
+
+async function applyRefinement(message, modelEnabled = true) {
+  if (!message || !state.lastPreferences || state.pendingSearch || state.pendingChat) return;
+  const recent = state.recentChat;
+  appendChatMessage(message, true);
+  let proposal = null;
+  let fallback = "";
+  if (modelEnabled) {
+    const controller = new AbortController();
+    state.pendingChat = controller;
+    $("#refresh-prices").disabled = true;
+    setRefineBusy("Thinking…");
+    try {
+      proposal = await requestChatRefinement(message, recent, controller.signal);
+    } catch (error) {
+      fallback = error.message === "CHAT_DAILY_LIMIT"
+        ? "AI chat has reached today’s limit. Basic edits are still available."
+        : "AI chat is temporarily unavailable. Basic edits are still available.";
+    } finally {
+      state.pendingChat = null;
+      $("#refresh-prices").disabled = false;
+      setRefineBusy("");
+    }
+    if (controller.signal.aborted) return;
+  }
+  const { preferences, changes, unhandled, search } = proposal
+    ? applyChatPatch(state.lastPreferences, proposal.patch)
+    : refinePreferences(message, state.lastPreferences);
+  const needsClarification = unhandled.length
+    ? ` I couldn't apply “${unhandled.join("; ")}”. Try “Under $50,” “Switch to coffee,” or edit your answers.` : "";
+  if (proposal) appendChatMessage(proposal.reply);
+  else if (fallback) appendChatMessage(fallback);
+  if (!changes.length) {
+    if (!proposal) appendChatMessage(needsClarification.trim() || "Those settings are already applied.");
+    return;
+  }
+  const previous = {
+    preferences: state.lastPreferences, catalog: state.lastCatalog, error: state.lastError,
+    diff: refinementDiff(state.lastPreferences, preferences)
+  };
+  if (search) {
+    appendChatMessage(`Updated ${changes.join(" · ")}. Checking Walmart…${needsClarification}`);
+    if (!(await runSearch(preferences, { fromChat: true }))) return;
+  } else {
+    state.lastPreferences = preferences;
+    renderResults(preferences, state.lastCatalog, state.lastError, true);
+  }
+  $("#result-scroll").scrollTop = 0;
+  syncRefinementForm(preferences);
+  state.lastRefinement = previous;
+  renderRefinementChange();
+  $("#refine-change-status").textContent = "Shopping criteria updated. You can undo the last change.";
+  const count = state.results.length;
+  const found = count ? `${count} matching ${count === 1 ? "product" : "products"}.`
+    : "No matching products. Try a wider budget or fewer exclusions.";
+  const source = state.lastCatalog ? "" : " Showing the demo snapshot while live search is unavailable.";
+  appendChatMessage(search ? found + source : `Updated ${changes.join(" · ")}. ${found}${needsClarification}`);
 }
 
 $("#gift-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (state.step === 3) runSearch(readPreferences());
+  if (state.step === 3 && $("#budget").checkValidity()) runSearch(readPreferences());
 });
 
 $("#edit-search").addEventListener("click", () => showStep(1));
 $("#refresh-prices").addEventListener("click", () => {
-  if (state.lastPreferences) runSearch(state.lastPreferences, true);
+  if (state.lastPreferences) runSearch(state.lastPreferences, { fresh: true });
 });
 
-$$('.tone-button').forEach((button) => button.addEventListener("click", () => {
-  state.tone = button.dataset.tone;
-  $$(".tone-button").forEach(candidate => {
-    candidate.classList.toggle("active", candidate === button);
-    candidate.setAttribute("aria-pressed", String(candidate === button));
-  });
-  updateMessage();
+$("#refine-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("#refine-input");
+  const message = input.value.trim();
+  if (!message || state.pendingSearch || state.pendingChat) return;
+  input.value = "";
+  input.focus();
+  applyRefinement(message);
+});
+$$("[data-refinement]").forEach(button => {
+  button.addEventListener("click", () => applyRefinement(button.dataset.refinement, false));
+});
+
+function returnToRecommendations() {
+  switchView("concierge", false);
+  const previous = state.confirmation;
+  if (previous && $("#results").classList.contains("active")) {
+    $("#result-scroll").scrollTop = previous.listScroll;
+    window.scrollTo({ top: previous.scrollTop, behavior: "instant" });
+    const target = previous.trigger.isConnected && previous.trigger.getClientRects().length ? previous.trigger : $("#results-title");
+    target.focus({ preventScroll: true });
+  } else if ($("#results").classList.contains("active")) {
+    $("#results-title").scrollIntoView({ block: "start", behavior: "instant" });
+    $("#results-title").focus({ preventScroll: true });
+  } else {
+    const questionnaire = $("#questionnaire");
+    questionnaire.scrollIntoView({ block: "start", behavior: "instant" });
+    questionnaire.focus({ preventScroll: true });
+  }
+}
+
+$("#back-to-gifts").addEventListener("click", returnToRecommendations);
+$("#memory-return").addEventListener("click", returnToRecommendations);
+
+function changeConfirmationItems(draft, items) {
+  const autoMessage = draft.message === giftMessage(draft);
+  draft.items = items;
+  if (autoMessage) {
+    draft.message = giftMessage(draft);
+    $("#gift-message").value = draft.message;
+  }
+  renderConfirmationItems(draft);
+  resetConfirmationStatus();
+}
+
+$("#confirmation-product").addEventListener("change", event => {
+  $("#confirmation-add-product").disabled = !event.target.value;
+});
+
+$("#confirmation-add-product").addEventListener("click", () => {
+  const draft = state.confirmation.draft;
+  const picker = $("#confirmation-product");
+  const product = state.results.find(item => giftKey(item) === picker.value);
+  if (!product || draft.items.some(item => item.key === picker.value)) return;
+  changeConfirmationItems(draft, [...draft.items, confirmationItem(product)]);
+  (picker.disabled ? $("#confirmation-items button:last-child") : picker).focus();
+});
+
+$("#confirmation-items").addEventListener("click", event => {
+  const control = event.target.closest("[data-remove-gift]");
+  const draft = state.confirmation.draft;
+  if (!control || draft.items.length < 2) return;
+  changeConfirmationItems(draft, draft.items.filter(item => item.key !== control.dataset.removeGift));
+  $("#confirmation-product").focus();
+});
+
+$("#confirmation-date").addEventListener("input", event => {
+  state.confirmation.draft.date = event.target.value;
+  resetConfirmationStatus();
+});
+
+$("#gift-message").addEventListener("input", event => {
+  state.confirmation.draft.message = event.target.value;
+  resetConfirmationStatus();
+});
+
+$$("[data-tone]").forEach(button => button.addEventListener("click", () => {
+  const draft = state.confirmation.draft;
+  if (draft.tone === button.dataset.tone) return;
+  draft.tone = button.dataset.tone;
+  draft.message = giftMessage(draft);
+  $("#gift-message").value = draft.message;
+  syncMessageTone(draft.tone);
+  resetConfirmationStatus();
 }));
+
+$("#gift-confirmation-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const { id, items, prefs } = state.confirmation.draft;
+  const date = $("#confirmation-date").value;
+  const message = $("#gift-message").value;
+  const feedback = $("#confirmation-status");
+  if (date && !isScheduleDate(date)) {
+    feedback.textContent = "Choose a valid planning date.";
+    return;
+  }
+  const giftPlan = { items, recipient: prefs.name, recipientKey: prefs.recipientKey, relationship: prefs.recipientKey ? prefs.relationship : "", message };
+  if (planner.saveGiftPlan({ id, date, giftPlan }, feedback)) {
+    Object.assign(state.confirmation.draft, { date, savedDate: date, message });
+    switchView("recipient-memory", false);
+    recipientMemory.render(id);
+    $("#recipient-memory-status").textContent = date ? "Gift plan saved and added to Calendar." : "Gift plan saved.";
+    window.scrollTo({ top: 0, behavior: "instant" });
+    $("#recipient-memory-title").focus({ preventScroll: true });
+  }
+});
 
 $("#copy-message").addEventListener("click", async () => {
   const button = $("#copy-message");
@@ -581,9 +1374,24 @@ $("#copy-message").addEventListener("click", async () => {
   }
 });
 
-$("#download-reminder").addEventListener("click", () => {
-  const date = state.lastPreferences?.occasionDate;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date ?? "")) return;
+$("#reminder-date").addEventListener("change", (event) => {
+  if (event.currentTarget.validity.valid || !event.currentTarget.value) {
+    $("#occasion-date").value = event.currentTarget.value;
+  }
+});
+
+$("#plan-occasion").addEventListener("click", () => {
+  const preferences = state.lastPreferences;
+  planner.openEditor({
+    title: preferences ? "Gift occasion for " + preferences.name : "Gift occasion",
+    date: $("#reminder-date").value,
+    kind: "occasion"
+  }, true);
+});
+
+$("#reminder-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const date = $("#reminder-date").value;
   const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const calendar = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//WalCART//Gift Concierge//EN",
@@ -615,12 +1423,42 @@ $("#clear-memory").addEventListener("click", () => {
   $("#remember-recipient").checked = false;
   updateRememberedNames();
   rerenderMemoryResults();
+  if ($("#recipient-memory").classList.contains("active")) recipientMemory.render();
   $("#memory-status").textContent = "";
   $("#clear-memory").textContent = "Preferences and gift history cleared";
   setTimeout(() => { $("#clear-memory").textContent = "Clear saved preferences and gift history"; }, 1400);
 });
 
+buildQuestionnaire();
+styleProductScroller();
 restorePreferences();
+try { state.ranking = validRankSettings(JSON.parse(localStorage.getItem(rankingStorage))); } catch { /* Browser storage is unavailable. */ }
 restoreRecipientStyle(readPreferences());
 updateRememberedNames();
-showStep(1);
+showStep(1, false);
+if (location.hash === "#settings" || new URLSearchParams(location.search).get("view") === "settings") {
+  switchView("method", false);
+  $("#settings").scrollIntoView();
+} else if (location.hash === "#planner") {
+  switchView("planner", false);
+} else if (!location.hash && matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+  runOpeningAnimation();
+}
+
+function runOpeningAnimation() {
+  try {
+    if (sessionStorage.getItem("giftConciergeOpened")) return;
+    sessionStorage.setItem("giftConciergeOpened", "1");
+  } catch { /* Opening still works with session storage disabled. */ }
+  const splash = $("#entry-splash");
+  splash.hidden = false;
+  const stop = () => {
+    splash.hidden = true;
+    window.removeEventListener("pointerdown", stop, true);
+    window.removeEventListener("keydown", stop, true);
+    clearTimeout(timeout);
+  };
+  const timeout = setTimeout(stop, 970);
+  window.addEventListener("pointerdown", stop, true);
+  window.addEventListener("keydown", stop, true);
+}

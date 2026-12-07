@@ -1,16 +1,4 @@
-const serpGiftQueries = new Map(Object.entries({
-  music: "portable bluetooth speaker",
-  gaming: "LEGO video game building set",
-  sports: "sports fan gifts",
-  memories: "digital photo frame",
-  coffee: "coffee sampler gift set",
-  wellness: "spa gift basket",
-  food: "gourmet food gift basket",
-  flexible: "Walmart eGift Card"
-}));
-
-const serpOccasions = new Map([["birthday", "birthday"], ["holiday", "holiday"], ["thank-you", "thank you"]]);
-const serpAgeQueries = new Map([["gaming", "LEGO building set for kids"], ["sports", "sports gifts for kids"]]);
+import { budgetLimits, occasionKeywords, searchTermForInterest } from "../dist/questionnaire.mjs";
 
 function serpMoney(value) {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value * 100) : null;
@@ -74,17 +62,20 @@ export async function serpapiGifts(request, env, fetchUpstream = (url, options) 
   const key = env.SERPAPI_API_KEY?.trim();
   if (!key) return serpResponse({ code: "SERPAPI_NOT_CONFIGURED" }, 503);
   const params = new URL(request.url).searchParams;
-  const interests = [...new Set((params.get("interests") ?? "").split(","))].filter(tag => serpGiftQueries.has(tag));
-  const budgetCents = serpMoney(Number(params.get("budget")));
-  if (!interests.length || interests.length > 3 || budgetCents == null || budgetCents < 1 || budgetCents > 20000) {
+  const budget = Number(params.get("budget"));
+  const budgetCents = serpMoney(budget);
+  const age = params.get("age");
+  const interests = [...new Set((params.get("interests") ?? "").split(","))].filter(tag => searchTermForInterest(tag, age));
+  if (!interests.length || interests.length > 3 || budgetCents == null || budgetCents < 1 ||
+      budgetCents > budgetLimits.max * 100) {
     return serpResponse({ code: "INVALID_SEARCH" }, 400);
   }
-  const occasion = serpOccasions.get(params.get("occasion"));
-  const age = params.get("age");
+  const occasion = params.get("occasion");
   const intent = params.get("intent");
   const results = await Promise.allSettled(interests.map(async tag => {
-    const base = (age === "child" && serpAgeQueries.get(tag)) || serpGiftQueries.get(tag);
-    const suffix = occasion || (intent === "sharing" ? "sampler" : "");
+    const base = searchTermForInterest(tag, age);
+    const suffix = tag === "flexible" ? "" : Object.hasOwn(occasionKeywords, occasion)
+      ? occasionKeywords[occasion] : intent === "sharing" && !base.includes("sampler") ? "sampler" : "";
     const url = new URL("https://serpapi.com/search.json");
     url.search = new URLSearchParams({
       engine: "walmart", walmart_domain: "walmart.com",

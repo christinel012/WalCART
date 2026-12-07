@@ -1,14 +1,6 @@
+import { searchTermForInterest } from "../dist/questionnaire.mjs";
+
 const api = "https://developer.api.walmart.com/api-proxy/service";
-const searches = new Map(Object.entries({
-  music: "portable bluetooth speaker",
-  gaming: "LEGO video game building set",
-  sports: "sports fan gifts",
-  memories: "digital photo frame",
-  coffee: "coffee sampler gift set",
-  wellness: "spa gift basket",
-  food: "gourmet food gift basket",
-  flexible: "Walmart eGift Card"
-}));
 
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store" } });
@@ -133,7 +125,8 @@ export async function walmartGifts(request, env, fetchUpstream = fetch) {
     return new Response(null, { status: 405, headers: { allow: "GET", "cache-control": "no-store" } });
   }
   const params = new URL(request.url).searchParams;
-  const interestedTags = [...new Set((params.get("interests") ?? "").split(","))].filter(tag => searches.has(tag));
+  const age = params.get("age");
+  const interestedTags = [...new Set((params.get("interests") ?? "").split(","))].filter(tag => searchTermForInterest(tag, age));
   const tags = interestedTags.slice(0, 4);
   const zip = params.get("zip") ?? "";
   if (!tags.length || (zip && !/^\d{5}$/.test(zip))) return json({ code: "INVALID_SEARCH" }, 400);
@@ -148,7 +141,7 @@ export async function walmartGifts(request, env, fetchUpstream = fetch) {
   }
   const batches = await Promise.allSettled(tags.map(async tag => {
     const url = new URL(api + "/affil/product/v2/search");
-    url.searchParams.set("query", searches.get(tag));
+    url.searchParams.set("query", searchTermForInterest(tag, age));
     url.searchParams.set("numItems", "10");
     if (env.WALMART_PUBLISHER_ID) url.searchParams.set("publisherId", env.WALMART_PUBLISHER_ID);
     const result = await walmartJson(fetchUpstream, url, { headers });

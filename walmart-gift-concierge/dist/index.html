@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-ef-theme="light" data-ef-accent="yellow" data-ef-paper="neutral" data-ef-ground="plain" data-ef-motion="full">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -8,89 +8,141 @@
       content="Find Walmart gifts and build your own gift bundle with live product search, a budget, and a personal note."
     />
     <title>Walmart Gift Concierge</title>
+    <script src="appearance.js"></script>
     <link rel="stylesheet" href="styles.css" />
     <script src="app.js" type="module"></script>
   </head>
   <body>
+    <div id="entry-splash" class="entry-splash" aria-hidden="true" hidden><span>Walmart<br />Gift Concierge</span></div>
     <header class="site-header">
-      <a class="brand" href="#top" aria-label="Gift Concierge home">
-        <span class="brand-mark" aria-hidden="true">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
-        </span>
-        <span>
+      <div class="header-start">
+        <button class="header-control drawer-toggle" id="open-site-drawer" type="button" aria-label="Open navigation menu" aria-controls="site-drawer" aria-expanded="false" aria-haspopup="dialog" title="Open navigation menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h13M3 19h18"/></svg>
+        </button>
+        <a class="brand" href="#top" data-target="concierge" aria-label="Gift Concierge home">
+          <span class="brand-mark" aria-hidden="true">
+            <span></span><span></span><span></span><span></span><span></span><span></span>
+          </span>
           <strong>Walmart Gift Concierge</strong>
-        </span>
-      </a>
-      <nav aria-label="Page sections">
-        <button class="nav-link active" data-target="concierge">Concierge</button>
-        <button class="nav-link" data-target="method">How it works</button>
-        <button class="nav-link" id="open-history">Gift history</button>
-      </nav>
+        </a>
+      </div>
+      <div class="appearance-tools" role="group" aria-label="Site appearance">
+        <button class="header-control" id="toggle-theme" type="button" title="Switch to dark theme" aria-label="Light theme. Switch to dark">
+          <svg class="theme-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg>
+          <svg class="theme-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13.5A9 9 0 0 1 10.5 3a9 9 0 1 0 10.5 10.5Z"/></svg>
+          <span id="theme-label">Light</span>
+        </button>
+        <button class="header-control" id="toggle-accent" type="button" popovertarget="accent-panel" aria-label="Accent color">
+          <span class="accent-indicator" aria-hidden="true"></span>
+          <span>Accent</span>
+        </button>
+        <div id="accent-panel" class="accent-panel" popover>
+          <fieldset>
+            <legend>Accent color</legend>
+            <label class="accent-option" data-accent="yellow"><input type="radio" name="theme-accent" value="yellow" checked /><span aria-hidden="true"></span>Signal yellow</label>
+            <label class="accent-option" data-accent="cyan"><input type="radio" name="theme-accent" value="cyan" /><span aria-hidden="true"></span>Ice cyan</label>
+            <label class="accent-option" data-accent="green"><input type="radio" name="theme-accent" value="green" /><span aria-hidden="true"></span>Field green</label>
+            <label class="accent-option" data-accent="coral"><input type="radio" name="theme-accent" value="coral" /><span aria-hidden="true"></span>Coral</label>
+          </fieldset>
+        </div>
+      </div>
     </header>
+    <dialog class="site-drawer" id="site-drawer" aria-labelledby="site-drawer-title">
+      <div class="drawer-head">
+        <h2 id="site-drawer-title">Navigation</h2>
+        <form method="dialog">
+          <button class="header-control" type="submit" aria-label="Close navigation" title="Close navigation" autofocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+          </button>
+        </form>
+      </div>
+      <nav aria-label="Page sections">
+        <button class="nav-link active" type="button" data-target="concierge" aria-current="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10h18v4H3zm2 4v7h14v-7M12 10v11m0-11C8 10 6 9 6 6a2 2 0 0 1 2-2c2 0 4 3 4 6Zm0 0c4 0 6-1 6-4a2 2 0 0 0-2-2c-2 0-4 3-4 6Z"/></svg>Concierge
+        </button>
+        <button class="nav-link" type="button" data-target="planner">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zm0 5h16M8 3v5m8-5v5m-6 7h4"/></svg>Calendar
+        </button>
+        <button class="nav-link" type="button" data-target="recipient-memory">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2Z"/></svg>Recipient memory
+        </button>
+        <button class="nav-link" type="button" data-target="method">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v2"/></svg>How it works
+        </button>
+        <button class="nav-link" id="open-history" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v6h6m-5-1a9 9 0 1 1 2 8m6-10v5l4 2"/></svg>Gift history
+        </button>
+      </nav>
+    </dialog>
 
     <main id="top">
       <section id="concierge" class="view active" aria-labelledby="hero-title">
         <div class="hero">
           <div class="hero-copy">
-            <p class="eyebrow">A guided path from “I have no idea” to checkout</p>
-            <h1 id="hero-title">Tell us about them. We’ll narrow the search.</h1>
+            <p class="hero-label">Gift finder</p>
+            <h1 id="hero-title" tabindex="-1"><span>Find a gift that</span> <em>feels like them.</em></h1>
             <p class="hero-intro">
-              Find a gift that suits the occasion, or build a bundle within your budget. The concierge searches Walmart listings through SerpApi.
+              Tell us who you’re shopping for. Explore Walmart gifts and bundles that fit their interests, your budget, and the occasion.
             </p>
-            <div class="trust-row" aria-label="Experience highlights">
-              <span>Private by default</span>
-              <span>Budget aware</span>
+            <div class="hero-actions">
+              <a class="primary-button" href="#questionnaire">Find a gift <span aria-hidden="true">↓</span></a>
+              <button class="text-button" id="show-sources">View data sources</button>
             </div>
           </div>
-          <aside class="trend-card" aria-label="Current trend signal">
-            <div class="trend-orbit" aria-hidden="true">
-              <span class="orbit-one"></span>
-              <span class="orbit-two"></span>
-              <span class="orbit-dot"></span>
-            </div>
-            <p class="trend-label">U.S. trend snapshot</p>
-            <strong>Hockey matchups drew search interest</strong>
-            <p>
-              Four of ten queries in the December 3, 2026 Google Trends capture were hockey matchups.
-            </p>
-            <button class="text-button" id="show-sources">View data sources</button>
-          </aside>
+          <div class="hero-watermark" aria-hidden="true">WalCART</div>
         </div>
 
-        <div class="experience-shell">
-          <div class="progress-wrap" aria-label="Concierge progress">
-            <div class="progress-copy">
-              <span id="progress-label">Step 1 of 3</span>
-              <span id="progress-name">Who are you shopping for?</span>
-            </div>
-            <div class="progress-track" aria-hidden="true">
-              <span id="progress-fill"></span>
-            </div>
+        <div id="questionnaire" class="experience-shell" tabindex="-1">
+          <div class="progress-wrap">
+            <ol class="stepper" aria-label="Concierge progress">
+              <li data-stage="1" aria-current="step"><span class="step-number" aria-hidden="true">1</span> Recipient</li>
+              <li data-stage="2"><span class="step-number" aria-hidden="true">2</span> Budget</li>
+              <li data-stage="3"><span class="step-number" aria-hidden="true">3</span> Privacy</li>
+            </ol>
+            <p id="progress-label" class="visually-hidden" role="status">Step 1 of 3</p>
           </div>
+
+          <nav class="result-directory" id="result-directory" aria-labelledby="result-directory-title">
+            <div class="result-directory-inner">
+              <h2 id="result-directory-title">On this page</h2>
+              <ul>
+                <li><a href="#result-overview" aria-current="location">Overview</a></li>
+                <li><a href="#gift-reminder">Calendar &amp; reminder</a></li>
+                <li><a href="#refine-results">Refine your picks</a></li>
+                <li hidden><a href="#bundles">Gift bundles</a></li>
+                <li hidden><a href="#price-comparison">Compare gifts</a></li>
+                <li hidden><a href="#product-list">Recommended products</a></li>
+                <li hidden><a href="#result-trends">Search trends</a></li>
+              </ul>
+            </div>
+          </nav>
 
           <form id="gift-form" novalidate>
             <section class="step-panel active" data-step="1" aria-labelledby="step-one-title">
               <div class="step-heading">
-                <p class="step-kicker">Recipient</p>
-                <h2 id="step-one-title">Give us the clues you already know</h2>
+                <h2 id="step-one-title" tabindex="-1">Who are you shopping for?</h2>
                 <p>No account or recipient contact information is required.</p>
               </div>
               <div class="field-grid two-up">
                 <label>
                   First name or nickname
-                  <input id="recipient-name" name="recipientName" value="Maya" autocomplete="off" maxlength="40" list="remembered-names" />
+                  <input id="recipient-name" name="recipientName" autocomplete="off" maxlength="40" list="remembered-names" />
                   <datalist id="remembered-names"></datalist>
                 </label>
                 <label>
                   Relationship
                   <select id="relationship" name="relationship">
-                    <option>Friend</option>
-                    <option selected>Sister</option>
-                    <option>Brother</option>
+                    <option selected>Friend</option>
                     <option>Partner</option>
                     <option>Parent</option>
+                    <option>Sibling</option>
+                    <option>Sister</option>
+                    <option>Brother</option>
                     <option>Child</option>
-                    <option>Coworker</option>
+                    <option>Niece/nephew</option>
+                    <option>Other relative</option>
+                    <option value="Coworker">Colleague</option>
+                    <option>Other</option>
                   </select>
                 </label>
               </div>
@@ -99,17 +151,20 @@
                   <select id="occasion">
                     <option value="any">Just because</option>
                     <option value="birthday">Birthday</option>
+                    <option value="anniversary">Anniversary</option>
+                    <option value="christmas">Christmas</option>
+                    <option value="mothers-day">Mother’s Day</option>
+                    <option value="fathers-day">Father’s Day</option>
+                    <option value="valentines-day">Valentine’s Day</option>
+                    <option value="graduation">Graduation</option>
+                    <option value="wedding">Wedding</option>
                     <option value="holiday">Holiday</option>
                     <option value="thank-you">Thank you</option>
+                    <option value="other">Other</option>
                   </select>
                 </label>
-                <label>Age group (optional)
-                  <select id="age-group">
-                    <option value="any">Any age group</option>
-                    <option value="child">Child</option>
-                    <option value="teen">Teen</option>
-                    <option value="adult">Adult</option>
-                  </select>
+                <label>Age (optional)
+                  <input id="recipient-age" type="number" min="0" max="120" step="1" inputmode="numeric" />
                 </label>
                 <label>What should the gift do?
                   <select id="intent">
@@ -118,45 +173,47 @@
                     <option value="sharing">Give them something to share</option>
                   </select>
                 </label>
-                <label>Special date (optional)
-                  <input id="occasion-date" type="date" />
-                </label>
+                <div>
+                  <label for="occasion-date">Special date (optional)</label>
+                  <input id="occasion-date" type="date" max="9999-12-31" aria-describedby="occasion-date-help" />
+                  <small id="occasion-date-help" class="field-help">Use this date to plan the occasion or export a reminder from your results.</small>
+                </div>
               </div>
               <fieldset>
                 <legend>What are they into?</legend>
-                <p class="field-help">Pick one to three interests.</p>
-                <div class="choice-grid" id="interest-choices">
-                  <label><input type="checkbox" name="interest" value="music" checked /><span>Music</span></label>
-                  <label><input type="checkbox" name="interest" value="gaming" checked /><span>Movies & gaming</span></label>
-                  <label><input type="checkbox" name="interest" value="sports" /><span>Sports</span></label>
-                  <label><input type="checkbox" name="interest" value="memories" checked /><span>Family memories</span></label>
-                  <label><input type="checkbox" name="interest" value="coffee" /><span>Coffee & treats</span></label>
-                  <label><input type="checkbox" name="interest" value="wellness" /><span>Wellness</span></label>
-                  <label><input type="checkbox" name="interest" value="food" /><span>Food & gift baskets</span></label>
-                  <label><input type="checkbox" name="interest" value="flexible" /><span>Let them choose</span></label>
-                </div>
+                <p class="field-help">Choose up to three categories. Add a specific interest where you know it.</p>
+                <div id="interest-choices"></div>
               </fieldset>
+              <div class="field-grid two-up extra-fields">
+                <label>Preferences (optional)
+                  <input id="gift-preferences" type="text" maxlength="150" placeholder="e.g., wireless, dark roast" />
+                  <small class="field-help">Separate product words or phrases with commas.</small>
+                </label>
+                <label>Anything to avoid? (optional)
+                  <input id="gift-exclusions" type="text" maxlength="150" placeholder="e.g., wired, coffee pods" />
+                  <small class="field-help">Filters product titles. Check the listing for ingredients or allergens.</small>
+                </label>
+              </div>
               <div class="panel-actions">
-                <span class="validation-message" id="interest-error" role="alert"></span>
                 <button type="button" class="primary-button" data-next="2">Set the budget</button>
               </div>
             </section>
 
             <section class="step-panel" data-step="2" aria-labelledby="step-two-title">
               <div class="step-heading">
-                <p class="step-kicker">Budget and arrival</p>
-                <h2 id="step-two-title">Keep every option realistic</h2>
+                <h2 id="step-two-title" tabindex="-1">What’s your budget and timeline?</h2>
                 <p>We’ll filter first, then rank what remains.</p>
                 <p id="remembered-style" class="memory-summary" hidden></p>
               </div>
               <div class="budget-block">
                 <div>
-                  <label for="budget">Maximum budget</label>
-                  <p>Applies to the combined item price for a bundle, before tax and shipping.</p>
+                  <label for="budget">Maximum budget (USD)</label>
+                  <p id="budget-help">Enter $15 to $1,000. For bundles, this is the total before tax and shipping.</p>
                 </div>
-                <output id="budget-output" for="budget">$75</output>
+                <input id="budget" name="budget" type="number" min="15" max="1000" step="0.01" inputmode="decimal"
+                  aria-describedby="budget-help" value="75" required />
               </div>
-              <input id="budget" name="budget" type="range" min="15" max="200" step="5" value="75" />
+              <input id="budget-slider" type="range" min="15" max="1000" step="1" value="75" aria-label="Adjust maximum budget" />
               <div class="field-grid two-up delivery-fields">
                 <label>
                   U.S. ZIP code (optional)
@@ -167,13 +224,18 @@
                   <input id="needed-by" name="neededBy" type="date" />
                 </label>
               </div>
-              <label class="bundle-control">Gift format
-                <select id="bundle-count">
-                  <option value="1">Single gift</option>
-                  <option value="2">Bundle of two items</option>
-                  <option value="3">Bundle of three items</option>
-                </select>
-              </label>
+              <div class="field-grid two-up bundle-control">
+                <label>Gift format
+                  <select id="gift-format">
+                    <option value="individual">Individual gift</option>
+                    <option value="bundle">Curated bundle</option>
+                    <option value="either">Either</option>
+                  </select>
+                </label>
+                <label id="bundle-size-field" hidden>Items in bundle
+                  <select id="bundle-count"></select>
+                </label>
+              </div>
               <fieldset>
                 <legend>What matters most?</legend>
                 <div class="priority-grid">
@@ -190,8 +252,7 @@
 
             <section class="step-panel" data-step="3" aria-labelledby="step-three-title">
               <div class="step-heading">
-                <p class="step-kicker">Privacy controls</p>
-                <h2 id="step-three-title">Choose what the concierge remembers</h2>
+                <h2 id="step-three-title" tabindex="-1">What should we remember?</h2>
                 <p>Your demo choices stay in this browser only.</p>
               </div>
               <div class="privacy-list">
@@ -200,13 +261,13 @@
                   <input id="remember-style" type="checkbox" role="switch" />
                 </label>
                 <label class="privacy-row">
-                  <span><strong>Remember this recipient</strong><small>Store their name, interests, age group, occasion and special date in this browser.</small></span>
+                  <span><strong>Remember this recipient</strong><small>Store their name, interests, age, occasion, special date and any notes in this browser.</small></span>
                   <input id="remember-recipient" type="checkbox" role="switch" />
                 </label>
               </div>
               <div class="privacy-note">
                 <strong>You can clear remembered preferences at any time.</strong>
-                <p>Only general product search terms and the price limit go to SerpApi. Your recipient’s name and special date stay on this device.</p>
+                <p>SerpApi receives general search terms and the price limit. If you use AI chat, OpenAI receives your chat and current shopping criteria.</p>
               </div>
               <div class="panel-actions split-actions">
                 <button type="button" class="secondary-button" data-back="2">Back</button>
@@ -215,13 +276,13 @@
             </section>
           </form>
 
-          <section id="results" class="results-panel" aria-live="polite" aria-labelledby="results-title">
-            <div class="results-head">
+          <section id="results" class="results-panel" aria-labelledby="results-title">
+            <div class="results-head" id="result-overview" tabindex="-1">
               <div>
-                <p class="step-kicker">Ranked for you</p>
                 <h2 id="results-title" tabindex="-1">Gift recommendations</h2>
-                <p id="results-summary"></p>
+                <p id="results-summary" role="status"></p>
                 <p id="memory-summary" class="memory-summary" hidden></p>
+                <p id="exclusion-summary" class="memory-summary" hidden></p>
                 <p id="memory-status" class="memory-status" role="status"></p>
               </div>
               <div class="results-actions">
@@ -229,58 +290,288 @@
                 <button id="refresh-prices" class="secondary-button">Refresh prices</button>
               </div>
             </div>
-            <section id="bundles" class="result-section" aria-labelledby="bundle-heading" hidden>
+            <section id="refine-changes" class="refine-changes" aria-labelledby="refine-changes-title" hidden>
+              <div>
+                <h3 id="refine-changes-title" tabindex="-1">Changes from chat</h3>
+                <dl id="refine-change-values"></dl>
+              </div>
+              <button id="undo-refinement" class="secondary-button" type="button">Undo last change</button>
+            </section>
+            <p id="refine-change-status" class="visually-hidden" role="status"></p>
+            <details id="gift-reminder" class="result-section">
+              <summary>Calendar &amp; reminder</summary>
+              <p id="reminder-help">Add the occasion to your gift planner, or export an event with a one-week alert for your calendar app.</p>
+              <form id="reminder-form" class="reminder-form">
+                <div>
+                  <label for="reminder-date">Occasion date</label>
+                  <input id="reminder-date" type="date" max="9999-12-31" aria-describedby="reminder-help" required />
+                </div>
+                <button id="plan-occasion" class="primary-button" type="button">Add occasion to planner</button>
+                <button id="download-reminder" class="secondary-button" type="submit">Download calendar event (.ics)</button>
+              </form>
+            </details>
+            <section class="refine-panel" id="refine-results" aria-labelledby="refine-title" tabindex="-1">
+              <div class="refine-heading">
+                <h3 id="refine-title">Refine your picks</h3>
+                <a class="text-button" href="#result-overview" id="review-refinement" hidden>Review changes</a>
+              </div>
+              <div id="refine-log" class="refine-log" role="log" aria-label="Gift refinement chat" tabindex="0"></div>
+              <div class="refine-examples" aria-label="Example requests">
+                <button type="button" class="secondary-button" data-refinement="Under $50">Under $50</button>
+                <button type="button" class="secondary-button" data-refinement="Prioritize best value">Prioritize best value</button>
+                <button type="button" class="secondary-button" data-refinement="Show a 3-item bundle">3-item bundle</button>
+              </div>
+              <form id="refine-form" class="refine-form">
+                <label for="refine-input">What would you change?</label>
+                <div class="refine-compose">
+                  <input id="refine-input" type="text" maxlength="500" autocomplete="off" aria-describedby="refine-privacy" placeholder="Try something quieter and under $60" required />
+                  <button id="refine-send" class="primary-button" type="submit">Send</button>
+                </div>
+                <p id="refine-privacy" class="field-help">OpenAI processes typed requests, shopping criteria, and a few displayed products.</p>
+              </form>
+            </section>
+            <section id="bundles" class="result-section" aria-labelledby="bundle-heading" tabindex="-1" hidden>
               <h3 id="bundle-heading">Gift bundles</h3>
               <p id="bundle-summary"></p>
               <div id="bundle-cards"></div>
             </section>
-            <details id="price-comparison" class="result-section" hidden>
-              <summary>Compare candidate prices</summary>
-              <div id="comparison-rows"></div>
-            </details>
-            <div class="score-legend" aria-label="Recommendation score factors">
-              <span><i class="fit-dot"></i> Recipient fit</span>
-              <span><i class="value-dot"></i> Value</span>
-              <span><i class="delivery-dot"></i> Delivery</span>
-            </div>
-            <div id="result-cards" class="result-grid"></div>
-            <div class="message-studio">
+            <section id="price-comparison" class="result-section comparison-section" aria-labelledby="comparison-title" tabindex="-1" hidden>
               <div>
-                <p class="step-kicker">Message studio</p>
-                <h3>Make the note sound like you</h3>
+                <h3 id="comparison-title">Compare gifts</h3>
+                <p id="comparison-help">Select two or three products to compare prices, ratings, availability, and fit.</p>
               </div>
-              <div class="message-controls" role="group" aria-label="Message tone">
-                <button class="tone-button active" data-tone="warm" aria-pressed="true">Warm</button>
-                <button class="tone-button" data-tone="playful" aria-pressed="false">Playful</button>
-                <button class="tone-button" data-tone="short" aria-pressed="false">Short</button>
-              </div>
-              <label class="message-label" for="gift-message">Edit your gift message</label>
-              <textarea id="gift-message" rows="3" maxlength="400"></textarea>
-              <button id="copy-message" class="secondary-button">Copy message</button>
-            </div>
-            <section id="gift-reminder" class="result-section" aria-labelledby="reminder-heading" hidden>
-              <h3 id="reminder-heading">Set a gift reminder</h3>
-              <p>Download an event for the special date with an alert one week before. Import it into your calendar to enable the alert.</p>
-              <button id="download-reminder" class="secondary-button">Download calendar event</button>
+              <button id="open-comparison" class="secondary-button" type="button" aria-haspopup="dialog" disabled>View comparison</button>
+              <p id="comparison-status" class="visually-hidden" role="status"></p>
             </section>
+            <section id="product-list" aria-labelledby="product-list-title" tabindex="-1" hidden>
+              <div class="product-list-heading">
+                <h3 id="product-list-title">Matching products</h3>
+                <span id="product-list-count"></span>
+              </div>
+              <div id="trend-product-filter" class="trend-product-filter" hidden>
+                <p id="trend-product-filter-label" role="status"></p>
+                <button type="button" class="secondary-button" id="clear-trend-filter">Show all products</button>
+              </div>
+              <div class="endfield-scroller">
+                <div class="scroller-controls" hidden>
+                  <output id="result-scroll-range" aria-label="Visible products" aria-live="off"></output>
+                  <div class="scroller-buttons">
+                    <button type="button" class="secondary-button" data-scroll-products="-1" aria-label="Previous products" aria-controls="result-scroll">↑</button>
+                    <button type="button" class="secondary-button" data-scroll-products="1" aria-label="Next products" aria-controls="result-scroll">↓</button>
+                  </div>
+                </div>
+                <div id="result-scroll" class="result-scroll" role="region" aria-labelledby="product-list-title" aria-describedby="product-list-count" tabindex="0">
+                  <div id="result-cards" class="result-grid"></div>
+                </div>
+              </div>
+            </section>
+            <details id="result-trends" class="result-section" aria-labelledby="result-trends-title">
+              <summary id="result-trends-title">Search trends</summary>
+              <p class="galaxy-intro">Explore search trends for your interests. Select a keyword to see its weekly history.</p>
+              <p id="result-trends-empty" class="field-help" hidden>The research archive has no keyword series for these interests.</p>
+              <div id="result-trend-maps"></div>
+              <details id="result-trend-source" class="trend-map-source">
+                <summary>About the 0–100 index</summary>
+                <p>Each node shows relative Google search interest for one keyword in the selected week. Its area represents the 0–100 index, and its color and arrow show the change from the previous archived week. The orbit positions are decorative. Each galaxy uses a separately normalized group of keywords.</p>
+                <p>WalCART research archive · U.S. Google Web Search · 51 complete weeks from Dec 7, 2025 to Nov 22, 2026. <a href="https://support.google.com/trends/answer/4365533" target="_blank" rel="noreferrer">Google Trends methodology</a></p>
+              </details>
+            </details>
+            <div id="comparison-dock" class="comparison-dock" role="region" aria-label="Selected gifts" hidden>
+              <div class="comparison-dock-readout">
+                <strong id="comparison-selection-count"></strong>
+                <span id="comparison-selection-names"></span>
+              </div>
+              <button id="clear-comparison" class="secondary-button" type="button">Clear</button>
+              <button id="show-comparison" class="primary-button" type="button" aria-haspopup="dialog" disabled>Compare gifts</button>
+            </div>
           </section>
         </div>
       </section>
 
+      <section id="gift-confirmation" class="view gift-confirmation" aria-labelledby="gift-confirmation-title">
+        <header class="confirmation-head">
+          <button id="back-to-gifts" class="secondary-button" type="button">← Back to recommendations</button>
+          <h1 id="gift-confirmation-title" tabindex="-1">Confirm your gift plan</h1>
+          <p id="gift-confirmation-recipient"></p>
+        </header>
+        <form id="gift-confirmation-form">
+          <div class="confirmation-panels">
+            <section class="confirmation-summary" aria-labelledby="confirmation-items-title">
+              <h2 id="confirmation-items-title">Selected gifts</h2>
+              <ul id="confirmation-items"></ul>
+              <div class="confirmation-add field-grid">
+                <label for="confirmation-product">Add another gift
+                  <select id="confirmation-product"></select>
+                </label>
+                <button id="confirmation-add-product" class="secondary-button" type="button">Add gift</button>
+              </div>
+              <div class="confirmation-subtotal">
+                <span>Item subtotal</span><strong id="confirmation-subtotal"></strong>
+              </div>
+              <p class="field-help">Taxes and shipping are excluded.</p>
+              <p id="confirmation-budget-note" class="field-help" role="status"></p>
+              <div class="field-grid">
+                <label for="confirmation-date">Needed by (optional)
+                  <input id="confirmation-date" type="date" min="0001-01-01" max="9999-12-31" aria-describedby="confirmation-date-help" />
+                </label>
+              </div>
+              <p class="field-help" id="confirmation-date-help">This is your planning date. Delivery timing is unverified.</p>
+            </section>
+            <section class="message-studio" id="message-studio" aria-labelledby="message-studio-title">
+              <h2 id="message-studio-title">Message studio</h2>
+              <div class="message-controls" role="group" aria-label="Message tone">
+                <button class="tone-button active" type="button" data-tone="warm" aria-pressed="true">Warm</button>
+                <button class="tone-button" type="button" data-tone="playful" aria-pressed="false">Playful</button>
+                <button class="tone-button" type="button" data-tone="short" aria-pressed="false">Short</button>
+              </div>
+              <label class="message-label" for="gift-message">Edit your gift message (optional)</label>
+              <textarea id="gift-message" rows="4" maxlength="400"></textarea>
+              <button id="copy-message" class="secondary-button" type="button">Copy message</button>
+            </section>
+          </div>
+          <div class="confirmation-actions">
+            <button class="primary-button" type="submit">Save gift plan</button>
+            <p id="confirmation-status" role="status"></p>
+          </div>
+          <p class="field-help">Your plan is saved in this browser.</p>
+        </form>
+      </section>
+
+      <section id="recipient-memory" class="view gift-confirmation" aria-labelledby="recipient-memory-title">
+        <header class="confirmation-head">
+          <button id="memory-return" class="secondary-button" type="button">← Back to recommendations</button>
+          <h1 id="recipient-memory-title" tabindex="-1">Recipient memory</h1>
+          <p id="recipient-memory-status" role="status"></p>
+        </header>
+        <p id="recipient-memory-empty" class="field-help">Saved gift plans, preferences, and gift history will appear here.</p>
+        <div id="recipient-memory-content" hidden>
+          <div class="field-grid memory-recipient-picker">
+            <label for="memory-recipient">Recipient<select id="memory-recipient"></select></label>
+          </div>
+          <div class="memory-layout">
+            <section class="confirmation-summary" aria-labelledby="memory-plans-title">
+              <h2 id="memory-plans-title">Gift plans</h2>
+              <p id="memory-plans-empty" class="field-help" hidden>No gift plans for this recipient yet.</p>
+              <div id="memory-plans"></div>
+            </section>
+            <div class="memory-profile">
+              <section class="confirmation-summary" aria-labelledby="memory-style-title">
+                <h2 id="memory-style-title">Remembered preferences</h2>
+                <div id="memory-style"></div>
+              </section>
+              <section class="confirmation-summary" aria-labelledby="memory-history-title">
+                <h2 id="memory-history-title">Gift history</h2>
+                <div id="memory-history"></div>
+              </section>
+            </div>
+          </div>
+        </div>
+        <p class="field-help">Your recipient memory stays in this browser.</p>
+      </section>
+
+      <section id="planner" class="view planner-view" aria-labelledby="planner-title">
+        <header class="planner-head">
+          <div>
+            <h1 id="planner-title" tabindex="-1">Gift planner</h1>
+            <p>Plan purchases, deliveries, and occasions. Your schedule is stored in this browser.</p>
+          </div>
+          <button class="primary-button" id="planner-add" type="button">Add to schedule</button>
+        </header>
+        <div class="planner-panels">
+          <section class="planner-calendar" aria-labelledby="planner-month">
+            <div class="planner-panel-head">
+              <h2 id="planner-month" aria-live="polite"></h2>
+              <div class="planner-navigation">
+                <button id="planner-prev-month" class="secondary-button" type="button" aria-label="Previous month">‹</button>
+                <button id="planner-today" class="secondary-button" type="button">Today</button>
+                <button id="planner-next-month" class="secondary-button" type="button" aria-label="Next month">›</button>
+              </div>
+            </div>
+            <table class="calendar-month" aria-labelledby="planner-month">
+              <thead><tr><th scope="col" abbr="Sunday">Sun</th><th scope="col" abbr="Monday">Mon</th><th scope="col" abbr="Tuesday">Tue</th><th scope="col" abbr="Wednesday">Wed</th><th scope="col" abbr="Thursday">Thu</th><th scope="col" abbr="Friday">Fri</th><th scope="col" abbr="Saturday">Sat</th></tr></thead>
+              <tbody id="planner-days"></tbody>
+            </table>
+          </section>
+          <section class="planner-agenda" aria-labelledby="planner-day-title">
+            <div class="planner-panel-head"><h2 id="planner-day-title"></h2></div>
+            <p id="planner-empty">No plans for this date.</p>
+            <ul id="planner-day-list"></ul>
+            <p id="planner-status" role="status"></p>
+          </section>
+        </div>
+        <section class="planner-schedule" aria-labelledby="planner-schedule-title">
+          <div class="planner-panel-head">
+            <div><h2 id="planner-schedule-title">Weekly schedule</h2><p id="planner-week-range" aria-live="polite"></p></div>
+            <div class="planner-navigation">
+              <button id="planner-prev-week" class="secondary-button" type="button" aria-label="Previous week">‹</button>
+              <button id="planner-next-week" class="secondary-button" type="button" aria-label="Next week">›</button>
+            </div>
+          </div>
+          <div class="planner-timeline" role="region" aria-label="Weekly schedule, scroll horizontally if needed" tabindex="0">
+            <table aria-labelledby="planner-schedule-title">
+              <thead id="planner-week-head"></thead>
+              <tbody id="planner-week-lanes"></tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+
       <section id="method" class="view method-view" aria-labelledby="method-title">
         <div class="method-hero">
-          <p class="eyebrow">Transparent recommendations</p>
-          <h1 id="method-title">A ranking people can understand and adjust</h1>
+          <h1 id="method-title" tabindex="-1">How recommendations work</h1>
           <p>
             Gift searches use the recipient’s interests and occasion. The concierge compares prices, checks the budget and explains its recommendations.
           </p>
+          <a class="secondary-button" href="#settings">Open settings</a>
         </div>
         <div class="method-grid">
           <article><h2>Recipient fit</h2><p>Selected interests guide the product search.</p></article>
-          <article><h2>Seasonal context</h2><p>Choose a holiday or another occasion to adjust the search. The trend panel provides background research.</p></article>
+          <article><h2>Search trends</h2><p>U.S. search research can boost a relevant product. The default cap is four points, and you can adjust it in Settings.</p></article>
           <article><h2>Value</h2><p>Compare prices, ratings and retailer-listed reductions. Build a bundle under one budget.</p></article>
           <article><h2>Availability</h2><p>SerpApi reports listing availability. Confirm local stock, shipping and the final price at Walmart.</p></article>
         </div>
+        <section id="settings" class="settings-section" aria-labelledby="settings-title">
+          <h2 id="settings-title">Settings</h2>
+          <div class="settings-grid">
+            <form id="ranking-settings" class="settings-card">
+              <h3>Recommendation weights</h3>
+              <p>Higher weights give a factor more influence. Changes apply in this browser.</p>
+              <div class="field-grid two-up settings-fields">
+                <label>Recipient fit<input id="weight-fit" name="fit" type="number" min="0" max="100" step="1" required /></label>
+                <label>Value<input id="weight-value" name="value" type="number" min="0" max="100" step="1" required /></label>
+                <label>Delivery<input id="weight-delivery" name="delivery" type="number" min="0" max="100" step="1" required /></label>
+                <label>Trend boost cap<input id="weight-trend" name="trendCap" type="number" min="0" max="8" step="0.5" required /></label>
+              </div>
+              <p class="field-help">The trend cap is the maximum number of points a qualifying trend can add. Set it to 0 to turn off the boost.</p>
+              <div class="settings-actions">
+                <button type="submit" class="primary-button">Save weights</button>
+                <button type="button" id="reset-weights" class="secondary-button">Use questionnaire defaults</button>
+              </div>
+              <p id="weight-status" class="memory-status" role="status"></p>
+            </form>
+            <section class="settings-card" aria-labelledby="provider-settings-title">
+              <h3 id="provider-settings-title">API keys</h3>
+              <p id="provider-status" role="status">Checking access to site credentials…</p>
+              <a id="provider-sign-in" class="secondary-button" href="/signin-with-chatgpt?return_to=%2F%3Fview%3Dsettings%23settings"
+                target="_top" hidden>Sign in with ChatGPT</a>
+              <form id="provider-settings" hidden>
+                <div class="field-grid settings-fields">
+                  <label>SerpApi API key<input id="serpapi-key" name="serpapi" type="password" autocomplete="new-password"
+                    autocapitalize="off" spellcheck="false" maxlength="64" aria-describedby="serpapi-key-status" />
+                    <small id="serpapi-key-status" class="field-help"></small>
+                  </label>
+                  <label>OpenAI API key<input id="openai-key" name="openai" type="password" autocomplete="new-password"
+                    autocapitalize="off" spellcheck="false" maxlength="503" aria-describedby="openai-key-status" />
+                    <small id="openai-key-status" class="field-help"></small>
+                  </label>
+                </div>
+                <div class="settings-actions">
+                  <button id="save-provider-keys" type="submit" class="primary-button">Save API keys</button>
+                </div>
+              </form>
+            </section>
+          </div>
+        </section>
         <div class="evidence-section">
           <div>
             <p class="step-kicker">Why this matters</p>
@@ -311,24 +602,150 @@
       </section>
     </main>
 
-    <dialog id="sources-dialog">
+    <template id="result-trend-template">
+      <article class="trend-map">
+        <div class="trend-map-head">
+          <h4 class="trend-map-title"></h4>
+          <p class="trend-map-interest"></p>
+        </div>
+        <div class="galaxy-layout">
+          <div class="galaxy-stage">
+            <div class="galaxy-orbits">
+              <svg class="galaxy-rings" viewBox="0 0 400 400" fill="none" aria-hidden="true">
+                <path class="galaxy-crosshair" d="M8 200h384M200 8v384m-3-192h6m-3-3v6"/>
+                <circle class="galaxy-guide" cx="200" cy="200" r="83" stroke-dasharray="2 6"/>
+                <circle class="galaxy-guide" cx="200" cy="200" r="129"/>
+                <circle class="galaxy-inner-ring" cx="200" cy="200" r="164"/>
+                <g class="galaxy-dial">
+                  <circle class="galaxy-ticks" cx="200" cy="200" r="182" pathLength="480" stroke-dasharray="1.8 8.2"/>
+                  <circle class="galaxy-arc" cx="200" cy="200" r="177" pathLength="100" stroke-dasharray="17 83" transform="rotate(-109 200 200)"/>
+                  <circle class="galaxy-arc galaxy-arc-secondary" cx="200" cy="200" r="177" pathLength="100" stroke-dasharray="10 90" transform="rotate(132 200 200)"/>
+                </g>
+                <circle class="galaxy-core-ring" cx="200" cy="200" r="50"/>
+                <circle class="galaxy-core-ring" cx="200" cy="200" r="40" stroke-dasharray="3 5"/>
+                <path class="galaxy-spark" d="M200 188v-13m0 37v13m-10-31-11-6m32 6 11-6m-32 18-11 6m32-6 11 6"/>
+              </svg>
+              <div class="galaxy-nodes" role="group" aria-label="Search keywords"></div>
+            </div>
+            <div class="galaxy-legend">
+              <span>Node size · Search interest</span>
+              <span class="galaxy-change-legend" aria-label="Weekly change">
+                <span data-direction="up">▲ Up</span>
+                <span data-direction="down">▼ Down</span>
+                <span data-direction="flat">— Flat</span>
+              </span>
+            </div>
+          </div>
+          <div class="galaxy-readout">
+            <label class="trend-week">
+              <span>Week of <time class="trend-date"></time></span>
+              <input type="range" min="0" step="1" aria-label="Week" />
+            </label>
+            <div class="galaxy-selection">
+              <h5 class="galaxy-selected-term"></h5>
+              <div class="galaxy-reading">
+                <span class="galaxy-index"></span><span class="galaxy-index-unit">/ 100</span>
+              </div>
+              <p class="galaxy-delta"></p>
+              <p class="galaxy-product-empty" hidden>No matching gifts in these recommendations.</p>
+              <button class="galaxy-see-products secondary-button" type="button" hidden></button>
+            </div>
+            <details class="galaxy-history" open>
+              <summary>Weekly history</summary>
+              <svg class="galaxy-history-chart" viewBox="0 0 360 116" role="img">
+                <path class="galaxy-history-grid" d="M32 10h318M32 58h318M32 106h318"/>
+                <g class="galaxy-history-axis" text-anchor="end">
+                  <text x="26" y="14">100</text><text x="26" y="62">50</text><text x="26" y="110">0</text>
+                </g>
+                <path class="galaxy-history-area"/>
+                <polyline class="galaxy-history-line"/>
+                <line class="galaxy-history-cursor" y1="10" y2="106"/>
+                <circle class="galaxy-history-point" r="4.5"/>
+              </svg>
+              <div class="galaxy-history-dates"><time></time><time></time></div>
+            </details>
+            <p class="trend-week-reading visually-hidden" role="status"></p>
+          </div>
+        </div>
+      </article>
+    </template>
+
+    <template id="galaxy-node-template">
+      <button type="button" class="galaxy-node" aria-pressed="false">
+        <span class="galaxy-node-face" aria-hidden="true"><span class="galaxy-orb"></span></span>
+        <span class="galaxy-node-label">
+          <span class="galaxy-node-term"></span>
+          <span class="galaxy-node-reading" aria-hidden="true"></span>
+        </span>
+      </button>
+    </template>
+
+    <dialog id="comparison-dialog" aria-labelledby="comparison-dialog-title">
+      <div class="dialog-head comparison-dialog-head">
+        <h2 id="comparison-dialog-title">Compare selected gifts</h2>
+        <form method="dialog">
+          <button class="icon-button" type="submit" aria-label="Close comparison" autofocus>×</button>
+        </form>
+      </div>
+      <div class="comparison-dialog-body">
+        <p class="field-help">Prices exclude tax and shipping. Confirm price and stock at Walmart.</p>
+        <div id="comparison-table-scroll" role="region" aria-label="Side-by-side gift comparison" tabindex="0"></div>
+      </div>
+    </dialog>
+
+    <dialog id="planner-editor" aria-labelledby="planner-editor-title">
+      <form id="planner-editor-form" class="dialog-shell">
+        <div class="dialog-head">
+          <h2 id="planner-editor-title">Add to schedule</h2>
+          <button id="planner-editor-close" class="icon-button" type="button" aria-label="Close schedule editor">×</button>
+        </div>
+        <div class="field-grid">
+          <label>Title<input name="title" maxlength="100" required autofocus /></label>
+          <div class="field-grid two-up">
+            <label>Date <span id="planner-editor-optional-date" hidden>(optional)</span><input name="date" type="date" min="0001-01-01" max="9999-12-31" required /></label>
+            <label>Time (optional)<input name="time" type="time" /></label>
+          </div>
+          <label>Type
+            <select name="kind">
+              <option value="purchase">Purchase</option><option value="delivery">Delivery</option>
+              <option value="occasion">Occasion</option><option value="task">Other task</option>
+              <option value="gift-plan" hidden>Gift plan</option>
+            </select>
+          </label>
+        </div>
+        <section id="planner-gift-details" class="planner-gift-details" aria-label="Gift plan details" hidden>
+          <h3 id="planner-gift-recipient"></h3>
+          <ul id="planner-gift-items"></ul>
+          <p id="planner-gift-subtotal"></p>
+          <p id="planner-gift-note"></p>
+        </section>
+        <div class="panel-actions split-actions">
+          <button id="planner-remove" class="text-button" type="button" hidden>Remove plan</button>
+          <button class="primary-button" type="submit">Save plan</button>
+        </div>
+        <p id="planner-editor-status" role="status"></p>
+      </form>
+    </dialog>
+
+    <dialog id="sources-dialog" aria-labelledby="sources-title">
       <form method="dialog" class="dialog-shell">
         <div class="dialog-head">
           <div>
             <p class="step-kicker">Data provenance</p>
-            <h2>Signals used in this demo</h2>
+            <h2 id="sources-title">Data sources</h2>
           </div>
           <button class="icon-button" aria-label="Close data sources">×</button>
         </div>
         <ul class="source-list">
-          <li><strong>Google Trends Trending Now RSS</strong><span>10 U.S. queries captured December 3, 2026.</span></li>
-          <li><strong>Wikimedia Analytics API</strong><span>8,700 article-day records from 87 available days, September 4 through December 2, 2026.</span></li>
+          <li><strong>WalCART team research · Google Trends</strong><span>U.S. Web Search, Nov 1–22, 2026, collected Dec 5. Model A combines recent movement with each term’s historical percentile. The snapshot can contribute to ranking through Jan 3, 2027. <a href="https://support.google.com/trends/answer/4365533" target="_blank" rel="noreferrer">Google Trends methodology</a></span></li>
+          <li><strong>NRF Holiday Consumer Survey</strong><span>Oct 1–7, 2026, U.S. adults. Personal care or beauty appeared on 24% of holiday shoppers’ wish lists. <a href="https://cdn.nrf.com/media-center/press-releases/affordability-shapes-winter-holiday-shopping-according-to-nrf-holiday-survey" target="_blank" rel="noreferrer">Read the survey summary</a></span></li>
           <li><strong>Walmart Holiday Trend Report</strong><span>36 quantified survey statements captured from Walmart’s October 28, 2026 report.</span></li>
           <li><strong>SerpApi Walmart Search</strong><span>Walmart listing prices, ratings, stock indicators and available promotional reference prices. Search times are shown in results.</span></li>
+          <li><strong>OpenAI Responses API</strong><span>Interprets typed refinement requests. Walmart listings supply the product data.</span></li>
           <li><strong>Walmart I/O</strong><span>Optional catalog provider with separate access. ZIP-level checks require Walmart’s local availability service.</span></li>
           <li><strong>Walmart.com product pages</strong><span>Demo fallback captured December 3, 2026.</span></li>
         </ul>
-        <p class="dialog-note">Selected interests become generic product searches. SerpApi receives no recipient name, calendar date or ZIP.</p>
+        <p class="dialog-note">Search trends describe keyword interest against its own history. Survey findings describe broader shopper preferences. Local stock and arrival dates are confirmed at Walmart.</p>
       </form>
     </dialog>
 
