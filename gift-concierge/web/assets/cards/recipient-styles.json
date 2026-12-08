@@ -1,0 +1,47 @@
+{
+  "_note": "Designs for the recipient card. Each has a picture at recipient-{key}.jpg in this folder. 'ink' says whether the name is printed light or dark on it. Written by card-art/prepare_web_art.py; the ink values are measured from the pictures.",
+  "styles": [
+    {
+      "key": "metal",
+      "label": "Metal",
+      "group": "Classic",
+      "ink": "light"
+    },
+    {
+      "key": "cute-bear",
+      "label": "Bear",
+      "group": "Cute",
+      "ink": "dark"
+    },
+    {
+      "key": "cute-bunny",
+      "label": "Bunny",
+      "group": "Cute",
+      "ink": "dark"
+    },
+    {
+      "key": "cute-fox",
+      "label": "Fox",
+      "group": "Cute",
+      "ink": "light"
+    },
+    {
+      "key": "movie-space",
+      "label": "Space adventure",
+      "group": "Movie night",
+      "ink": "light"
+    },
+    {
+      "key": "movie-robot",
+      "label": "Friendly robot",
+      "group": "Movie night",
+      "ink": "light"
+    },
+    {
+      "key": "movie-cinema",
+      "label": "Cinema",
+      "group": "Movie night",
+      "ink": "light"
+    }
+  ]
+}

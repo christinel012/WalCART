@@ -1,0 +1,7 @@
+node_modules/
+.env
+.env.*
+!.env.example
+# Local data only: account database, Walmart API snapshot and cache, the synced team data, the upload-ready copy and the
+# recorded story runs. Rebuilt with `npm run data`; Walmart API rows are not to be redistributed.
+data/
