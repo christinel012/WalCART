@@ -1,4 +1,11 @@
 export const scheduleKinds = { purchase: "Purchase", delivery: "Delivery", occasion: "Occasion", task: "Other task", "gift-plan": "Gift plan" };
+export const giftScheduleStorageKey = "giftConciergeSchedule";
+
+export function giftPlanTitle(plan) {
+  if (plan.recipientKey === "") return "Gift plan";
+  const prefix = plan.items.length === 1 ? "Gift" : "Gifts";
+  return `${prefix} for ${plan.recipient}`.slice(0, 100);
+}
 
 export function localDateKey(now = new Date()) {
   return [String(now.getFullYear()).padStart(4, "0"), now.getMonth() + 1, now.getDate()]

@@ -37,7 +37,7 @@ The scoring snapshot joins `trend_scores.csv`, `keyword_interest_mapping.csv`, a
 
 ## AI chat
 
-Set the `OPENAI_API_KEY` runtime secret and bind a D1 database as `DB`. Apply [the chat quota migration](drizzle/0000_concierge_ai_quota.sql) before enabling OpenAI chat. The Worker validates proposed changes against supported questionnaire fields and sends catalog queries through the configured search provider. The interface falls back to built-in rules when the AI service is unavailable.
+Set the `OPENAI_API_KEY` runtime secret and bind a D1 database as `DB`. Apply [the chat quota migration](drizzle/0000_concierge_ai_quota.sql) before enabling OpenAI chat. During the questionnaire, chat can update supported answers before a shopper selects **Find gifts**. The same conversation stays open for refining recommendations. The Worker validates proposed changes against supported questionnaire fields and sends catalog queries through the configured search provider. The interface falls back to built-in rules when the AI service is unavailable.
 
 The quota table records daily request counts and caps the public demo at 200 AI requests per UTC day.
 
@@ -71,8 +71,8 @@ After configuring a provider, run a recommendation search and check the displaye
 | Feature | Data handling |
 | --- | --- |
 | Questionnaire memory | Shopping style and recipient details are written to browser storage when the corresponding **Remember** switches are enabled. Enabling both remembers a shopping style for that recipient. |
-| Gift plans, messages, history, and Calendar | Saved records stay in browser storage. Use **Gift History** to manage saved or purchased items, **Edit plan details** to remove a plan, and the footer control to clear saved preferences and gift history. **Needed by** is an optional planning date. |
+| Gift plans, messages, history, and Calendar | Saved records and card designs stay in browser storage. Select a recipient card to open its details. **Edit name** updates the linked records in that browser, including the names on automatically titled plans. **Edit plan details** can remove a plan. **Needed by** is an optional planning date. |
 | Live product search | The browser sends selected search fields to the Worker, including interests, budget, occasion, and the ZIP if entered. SerpApi receives the generated product query and price cap. Walmart I/O can use the ZIP for eligible local price and stock lookups. |
-| OpenAI refinement | OpenAI receives the message, recent turns, relevant shopping criteria, preference and exclusion text, and up to four product names and prices. The request uses `store: false`. The questionnaire’s name and ZIP fields are excluded from the structured chat payload. |
+| OpenAI refinement | OpenAI receives the typed message, recent chat turns, the current stage, relevant shopping criteria, and preference and exclusion text. During results refinement, it also receives up to four product names and prices. The request uses `store: false`. The questionnaire’s name and ZIP fields are excluded from the structured chat payload. |
 
 Keep API keys and customer records out of the repository. The live site’s runtime secrets and database bindings are configured separately.

@@ -36,8 +36,9 @@ const allowedInterestList = Object.entries(interestOptions).map(([id, [label, ch
   id + "=" + label + Object.entries(children).map(([child, name]) => ", " + id + ":" + child + "=" + name).join("")
 ).join("\n");
 
-const chatInstructions = `You help a shopper refine a Walmart gift search. Reply briefly in the language of their latest request.
+const chatInstructions = `You help a shopper answer a gift questionnaire or refine a Walmart gift search. Reply briefly in the language of their latest request.
 Use the current options and recent chat to interpret follow-ups. Ask one focused question if a meaningful change is ambiguous.
+During the questionnaire stage, help capture gift requirements and tell the shopper to select Find gifts when ready. Use the form for the recipient name, relationship, age, dates, ZIP, and memory choices. During the results stage, explain adjustments to the current search.
 Reply conversationally even when the shopper is only asking about the displayed products. Use only supplied product facts and never invent products, prices, local stock, shipping dates, or purchases.
 For each supported change return its new value in patch. Set every field that should stay the same to null. For notes or exclusions, return the complete revised comma-separated English title phrases, retaining existing restrictions unless the user explicitly removes them. Use an empty string to clear. Both strings must be at most 150 characters. Avoid turning a negative preference into a positive one. If the exact requirement cannot be enforced via English title phrases, state that in the reply.
 Budget is ${budgetLimits.min} to ${budgetLimits.max} USD, with up to two decimal places. Interests are one to three exact identifiers from the list below. Replace interests for a topic switch, preserve previous interests for "also". Use flexible when the shopper wants to reset to general ideas. Occasions are any, birthday, anniversary, christmas, mothers-day, fathers-day, valentines-day, graduation, wedding, holiday, thank-you, or other. Priority is meaning, value, or speed. Gift format is individual, bundle, or either; use bundleCount 1 with individual and 2, 3, 5, 7, or 10 with bundles. Intent is thoughtful, practical, or sharing.
@@ -78,7 +79,9 @@ function promptContext(body) {
     typeof item?.name === "string" && Number.isFinite(item.price) && item.price >= 0 && item.price <= budgetLimits.max
       ? [{ name: item.name.slice(0, 120), price: item.price }] : []) : [];
   return {
-    message: body.message.trim(), preferences: validatedChatOptions(body.preferences), recent, products
+    message: body.message.trim(),
+    stage: body.stage === "questionnaire" ? "questionnaire" : "results",
+    preferences: validatedChatOptions(body.preferences), recent, products
   };
 }
 

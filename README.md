@@ -6,14 +6,14 @@
 
 ## Try the gift flow
 
-1. **Tell us who you’re shopping for.** Choose the recipient’s interests, the occasion, and a budget. Use the privacy switches to choose which questionnaire details to remember.
-2. **Review and refine.** Compare products or suggested bundles. Use chat to change your criteria, or expand **Search trends** to explore search interest in related terms.
+1. **Tell us who you’re shopping for.** Enter answers in the questionnaire or tell **Concierge chat** the recipient’s interests, occasion, and budget. Supported chat requests update the form, which you can still edit. Use the privacy switches to choose which questionnaire details to remember.
+2. **Review and refine.** Compare products or suggested bundles. Continue in the same chat to change your criteria, or expand **Search trends** to explore search interest in related terms.
 3. **Build a gift plan.** Select **Review gift** or **Review bundle**, then add or remove products and check the subtotal. Use **Message Studio** to draft, edit, and copy a gift note.
-4. **Save and revisit.** **Save gift plan** opens **Recipient Memory**, where you can review plans, saved preferences, and gift history by recipient. **Needed by** is optional. Plans with a date also appear in **Calendar**.
+4. **Save and revisit.** **Save gift plan** opens **Recipient Memory**. Select the greeting card to view plans, saved preferences, and gift history. **Needed by** is optional. Plans with a date also appear in **Calendar**.
 
 ## Returning shoppers
 
-Remembered preferences can prefill a future questionnaire in the same browser. The shopper can adjust the current recommendations, update what the questionnaire remembers, or clear saved preferences and gift history. Products marked as purchased for the same recipient are filtered out of subsequent recommendations. Gift plans have their own controls for editing and removal.
+From an open recipient card, **Find a gift for…** starts a new questionnaire with saved preferences. Use **Edit name** to rename the recipient. Their plans, preferences, gift history, and chosen card design stay linked. The shopper can also change what the questionnaire remembers or clear saved preferences and gift history. Products marked as purchased for the same recipient are filtered out of subsequent recommendations.
 
 ## Run from this branch
 

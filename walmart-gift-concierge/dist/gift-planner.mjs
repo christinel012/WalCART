@@ -1,9 +1,8 @@
 import {
-  addDays, calendarDays, giftScheduleItem, isScheduleDate, localDateKey, moveMonth,
+  addDays, calendarDays, giftPlanTitle, giftScheduleItem, giftScheduleStorageKey, isScheduleDate, localDateKey, moveMonth,
   saveScheduleItem, scheduleKinds, weekDays
 } from "./gift-schedule.mjs";
 
-const storageKey = "giftConciergeSchedule";
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "full", timeZone: "UTC" });
 const monthFormat = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 const shortDateFormat = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -15,7 +14,7 @@ const formatTime = time => time ? timeFormat.format(new Date("2000-01-01T" + tim
 
 function readPlans() {
   try {
-    const entries = JSON.parse(localStorage.getItem(storageKey));
+    const entries = JSON.parse(localStorage.getItem(giftScheduleStorageKey));
     return Array.isArray(entries) ? entries.map(giftScheduleItem).filter(Boolean) : [];
   } catch {
     return [];
@@ -24,7 +23,7 @@ function readPlans() {
 
 function writePlans(plans, status) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(plans));
+    localStorage.setItem(giftScheduleStorageKey, JSON.stringify(plans));
     return true;
   } catch {
     status.textContent = "This browser could not save your schedule.";
@@ -38,12 +37,6 @@ function button(text, classes) {
   control.className = classes;
   control.textContent = text;
   return control;
-}
-
-function giftPlanTitle(plan) {
-  if (plan.recipientKey === "") return "Gift plan";
-  const prefix = plan.items.length === 1 ? "Gift" : "Gifts";
-  return `${prefix} for ${plan.recipient}`.slice(0, 100);
 }
 
 export function createGiftPlanner({ showPlanner, onGiftPlansChange }) {
@@ -334,11 +327,11 @@ export function createGiftPlanner({ showPlanner, onGiftPlansChange }) {
     if (plans.some(plan => plan.id === editing && plan.giftPlan)) onGiftPlansChange();
   });
   window.addEventListener("storage", event => {
-    if (event.key === storageKey || event.key === null) {
+    if (event.key === giftScheduleStorageKey || event.key === null) {
       render();
       onGiftPlansChange();
     }
   });
 
-  return { render, openEditor, saveGiftPlan, showDate, giftPlans: () => readPlans().filter(plan => plan.giftPlan) };
+  return { render, openEditor, saveGiftPlan, showDate, readPlans };
 }

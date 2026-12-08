@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { addDays, calendarDays, giftScheduleItem, moveMonth, saveScheduleItem, weekDays } from "../dist/gift-schedule.mjs";
-import { groupRecipientMemory } from "../dist/recipient-memory.mjs";
+import { groupRecipientMemory, renameRecipientRecords } from "../dist/recipient-memory.mjs";
 
 test("calendar and schedule use local date keys through leap-day and year boundaries", () => {
   assert.equal(moveMonth("2028-01-31", 1), "2028-02-29");
@@ -70,4 +70,32 @@ test("memory groups plans, preferences and history by recipient identity and kee
   assert.equal(byKey.get(friend).history.length, 0);
   assert.equal(byKey.get(parent).history[0].title, "Tea");
   assert.equal(byKey.get('["maya",""]').plans[0].id, "legacy");
+});
+
+test("renaming a recipient keeps their records, preferences and card design linked", () => {
+  const key = '["maya","Friend"]';
+  const next = '["maya li","Friend"]';
+  const giftPlan = { recipient: "Maya", recipientKey: key, relationship: "Friend", items: [{ name: "Book" }], message: "Hi Maya!" };
+  const customPlan = { id: "book", title: "Pick up the book", giftPlan };
+  const autoPlan = { id: "gift", title: "Gift for Maya", giftPlan };
+  const unrelated = { id: "other", title: "Buy ribbon" };
+  const records = {
+    plans: [customPlan, autoPlan, unrelated],
+    preferences: { recipient: { name: "Maya", relationship: "Friend" }, recipientStyles: { [key]: { name: "Maya", style: { budget: 42 } } } },
+    history: [{ recipient: key, name: "Maya", relationship: "Friend", title: "Tea", status: "purchased" }],
+    designs: { [key]: "orbit" }
+  };
+  const renamed = renameRecipientRecords(records, { key, relationship: "Friend" }, "  Maya Li  ");
+  assert.equal(renamed.key, next);
+  assert.equal(renamed.plans[0].title, "Pick up the book");
+  assert.equal(renamed.plans[1].title, "Gift for Maya Li");
+  assert.equal(renamed.plans[1].giftPlan.message, "Hi Maya!");
+  assert.equal(renamed.plans[2], unrelated);
+  assert.deepEqual(renamed.history[0], { ...records.history[0], recipient: next, name: "Maya Li" });
+  assert.equal(renamed.preferences.recipient.name, "Maya Li");
+  assert.equal(renamed.preferences.recipientStyles[next].style.budget, 42);
+  assert.deepEqual(renamed.designs, { [next]: "orbit" });
+  assert.equal(renameRecipientRecords({ ...records, history: [...records.history,
+    { recipient: next, name: "Maya Li", relationship: "Friend" }] }, { key, relationship: "Friend" }, "Maya Li").error,
+  "A recipient with this name and relationship already exists.");
 });

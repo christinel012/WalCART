@@ -117,6 +117,8 @@
             </div>
           </nav>
 
+          <div class="questionnaire-workspace">
+          <button id="jump-questionnaire-chat" class="secondary-button" type="button">Answer by chat ↓</button>
           <form id="gift-form" novalidate>
             <section class="step-panel active" data-step="1" aria-labelledby="step-one-title">
               <div class="step-heading">
@@ -253,7 +255,7 @@
             <section class="step-panel" data-step="3" aria-labelledby="step-three-title">
               <div class="step-heading">
                 <h2 id="step-three-title" tabindex="-1">What should we remember?</h2>
-                <p>Your demo choices stay in this browser only.</p>
+                <p>Preferences you choose to remember are saved in this browser.</p>
               </div>
               <div class="privacy-list">
                 <label class="privacy-row">
@@ -275,6 +277,8 @@
               </div>
             </section>
           </form>
+          <div id="questionnaire-chat-slot"></div>
+          </div>
 
           <section id="results" class="results-panel" aria-labelledby="results-title">
             <div class="results-head" id="result-overview" tabindex="-1">
@@ -310,26 +314,29 @@
                 <button id="download-reminder" class="secondary-button" type="submit">Download calendar event (.ics)</button>
               </form>
             </details>
+            <div id="results-chat-slot">
             <section class="refine-panel" id="refine-results" aria-labelledby="refine-title" tabindex="-1">
               <div class="refine-heading">
                 <h3 id="refine-title">Refine your picks</h3>
                 <a class="text-button" href="#result-overview" id="review-refinement" hidden>Review changes</a>
               </div>
-              <div id="refine-log" class="refine-log" role="log" aria-label="Gift refinement chat" tabindex="0"></div>
+              <p id="chat-current-criteria" class="chat-current-criteria" hidden></p>
+              <div id="refine-log" class="refine-log" role="log" aria-label="Gift concierge chat" tabindex="0"></div>
               <div class="refine-examples" aria-label="Example requests">
                 <button type="button" class="secondary-button" data-refinement="Under $50">Under $50</button>
                 <button type="button" class="secondary-button" data-refinement="Prioritize best value">Prioritize best value</button>
                 <button type="button" class="secondary-button" data-refinement="Show a 3-item bundle">3-item bundle</button>
               </div>
               <form id="refine-form" class="refine-form">
-                <label for="refine-input">What would you change?</label>
+                <label id="refine-input-label" for="refine-input">What would you change?</label>
                 <div class="refine-compose">
                   <input id="refine-input" type="text" maxlength="500" autocomplete="off" aria-describedby="refine-privacy" placeholder="Try something quieter and under $60" required />
                   <button id="refine-send" class="primary-button" type="submit">Send</button>
                 </div>
-                <p id="refine-privacy" class="field-help">OpenAI processes typed requests, shopping criteria, and a few displayed products.</p>
+                <p id="refine-privacy" class="field-help">Typed chat requests and relevant shopping criteria are sent to OpenAI when available.</p>
               </form>
             </section>
+            </div>
             <section id="bundles" class="result-section" aria-labelledby="bundle-heading" tabindex="-1" hidden>
               <h3 id="bundle-heading">Gift bundles</h3>
               <p id="bundle-summary"></p>
@@ -445,28 +452,64 @@
         </header>
         <p id="recipient-memory-empty" class="field-help">Saved gift plans, preferences, and gift history will appear here.</p>
         <div id="recipient-memory-content" hidden>
-          <div class="field-grid memory-recipient-picker">
+          <div id="memory-recipient-field" class="field-grid memory-recipient-picker">
             <label for="memory-recipient">Recipient<select id="memory-recipient"></select></label>
           </div>
-          <div class="memory-layout">
-            <section class="confirmation-summary" aria-labelledby="memory-plans-title">
-              <h2 id="memory-plans-title">Gift plans</h2>
-              <p id="memory-plans-empty" class="field-help" hidden>No gift plans for this recipient yet.</p>
-              <div id="memory-plans"></div>
-            </section>
-            <div class="memory-profile">
-              <section class="confirmation-summary" aria-labelledby="memory-style-title">
-                <h2 id="memory-style-title">Remembered preferences</h2>
-                <div id="memory-style"></div>
-              </section>
-              <section class="confirmation-summary" aria-labelledby="memory-history-title">
-                <h2 id="memory-history-title">Gift history</h2>
-                <div id="memory-history"></div>
-              </section>
+          <button id="memory-greeting-card" class="memory-greeting-card" type="button" data-design="ribbon" aria-expanded="false" aria-controls="memory-card-details">
+            <span class="memory-card-art" aria-hidden="true"></span>
+            <span class="memory-card-copy">
+              <span class="memory-card-label">Recipient card</span>
+              <span id="memory-card-name" class="memory-card-name"></span>
+              <span id="memory-card-meta"></span>
+            </span>
+            <span class="memory-card-disclosure" aria-hidden="true">
+              <span id="memory-card-action" class="memory-card-action">View details</span><span class="memory-card-chevron"></span>
+            </span>
+          </button>
+          <section id="memory-card-details" class="memory-card-details" aria-labelledby="memory-details-title" hidden>
+            <header class="memory-details-head">
+              <h2 id="memory-details-title">Recipient details</h2>
+              <button id="memory-close-details" class="secondary-button" type="button">Close details</button>
+            </header>
+            <div class="memory-details-body">
+              <div class="memory-card-controls">
+                <button type="button" class="primary-button" id="memory-shop">Find a gift for this recipient</button>
+                <button type="button" class="secondary-button" id="memory-edit-name" aria-expanded="false" aria-controls="memory-rename-form">Edit name</button>
+                <div class="memory-card-designs" role="group" aria-label="Card design">
+                  <button type="button" class="secondary-button" data-card-design="ribbon" aria-pressed="true">Ribbon</button>
+                  <button type="button" class="secondary-button" data-card-design="orbit" aria-pressed="false">Orbit</button>
+                  <button type="button" class="secondary-button" data-card-design="confetti" aria-pressed="false">Confetti</button>
+                </div>
+              </div>
+              <form id="memory-rename-form" class="memory-rename-form" hidden>
+                <label for="memory-rename-input">Recipient name
+                  <input id="memory-rename-input" type="text" maxlength="40" autocomplete="off" aria-describedby="memory-rename-status" required />
+                </label>
+                <button class="primary-button" type="submit">Save name</button>
+                <button id="memory-cancel-rename" class="secondary-button" type="button">Cancel</button>
+              </form>
+              <p id="memory-rename-status" class="field-help" role="status"></p>
+              <div class="memory-layout">
+                <section class="confirmation-summary" aria-labelledby="memory-plans-title">
+                  <h3 id="memory-plans-title">Gift plans</h3>
+                  <p id="memory-plans-empty" class="field-help" hidden>No gift plans for this recipient yet.</p>
+                  <div id="memory-plans"></div>
+                </section>
+                <div class="memory-profile">
+                  <section class="confirmation-summary" aria-labelledby="memory-style-title">
+                    <h3 id="memory-style-title">Remembered preferences</h3>
+                    <div id="memory-style"></div>
+                  </section>
+                  <section class="confirmation-summary" aria-labelledby="memory-history-title">
+                    <h3 id="memory-history-title">Gift history</h3>
+                    <div id="memory-history"></div>
+                  </section>
+                </div>
+              </div>
+              <p class="field-help">Your recipient memory stays in this browser.</p>
             </div>
-          </div>
+          </section>
         </div>
-        <p class="field-help">Your recipient memory stays in this browser.</p>
       </section>
 
       <section id="planner" class="view planner-view" aria-labelledby="planner-title">

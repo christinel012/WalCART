@@ -8,8 +8,8 @@ import { matchesTrendKeyword, productTrend, researchWindow } from "./trends.mjs"
 import { trendViewsFor } from "./trend-context.mjs";
 import { renderResultTrends, selectResultTrend } from "./trend-map.mjs";
 import { createGiftPlanner } from "./gift-planner.mjs";
-import { isScheduleDate } from "./gift-schedule.mjs";
-import { createRecipientMemory } from "./recipient-memory.mjs";
+import { giftScheduleStorageKey, isScheduleDate } from "./gift-schedule.mjs";
+import { cardDesignsKey, createRecipientMemory, renameRecipientRecords } from "./recipient-memory.mjs";
 import { createGiftComparison } from "./gift-comparison.mjs";
 import { styleProductScroller } from "./endfield-scroll.mjs";
 
@@ -49,16 +49,16 @@ const planner = createGiftPlanner({
   }
 });
 const recipientMemory = createRecipientMemory({
-  load: () => ({ plans: planner.giftPlans(), preferences: loadPreferences(), history: loadHistory() }),
+  load: () => ({ plans: planner.readPlans().filter(plan => plan.giftPlan), preferences: loadPreferences(), history: loadHistory() }),
   formatPrice: price => formatPrice(price),
   relationshipLabel(relationship, key) {
-    if (!relationship) {
-      try { relationship = JSON.parse(key)[1]; } catch { return ""; }
-    }
-    return [...$("#relationship").options].find(option => option.value === relationship)?.textContent ?? "";
+    const value = memoryRelationship(relationship, key);
+    return [...$("#relationship").options].find(option => option.value === value)?.textContent ?? "";
   },
   showCalendar: date => planner.showDate(date),
-  openPlan: plan => planner.openEditor(plan)
+  openPlan: plan => planner.openEditor(plan),
+  shopFor: startRecipientQuestionnaire,
+  rename: renameMemoryRecipient
 });
 const drawer = $("#site-drawer");
 const drawerButton = $("#open-site-drawer");
@@ -92,6 +92,7 @@ function switchView(target, scrollToTop = true) {
     const hasResults = $("#results").classList.contains("active");
     $("#memory-return").textContent = hasResults ? "← Back to recommendations" : "← Find gifts";
     $("#recipient-memory-status").textContent = "";
+    recipientMemory.collapse();
     recipientMemory.render();
   }
   queueDirectoryUpdate();
@@ -252,6 +253,8 @@ function showStep(step, moveFocus = true) {
   state.step = step;
   $$(".step-panel").forEach((panel) => panel.classList.toggle("active", Number(panel.dataset.step) === step));
   $("#results").classList.remove("active");
+  placeConciergeChat(false);
+  renderChatCriteria();
   updateProgress(step);
   if (moveFocus) {
     $(".step-panel.active h2").focus({ preventScroll: true });
@@ -636,7 +639,7 @@ function openGiftConfirmation(products, trigger) {
   const key = JSON.stringify([prefs.recipientKey, prefs.occasion, prefs.intent, defaultDate, items.map(item => item.key)]);
   const draft = state.giftDrafts.get(key) ?? { id: crypto.randomUUID(), date: defaultDate, tone: "warm", items };
   if (draft.savedDate !== undefined && draft.date === draft.savedDate) {
-    const savedPlan = planner.giftPlans().find(plan => plan.id === draft.id);
+    const savedPlan = planner.readPlans().find(plan => plan.id === draft.id);
     if (savedPlan) draft.date = draft.savedDate = savedPlan.date;
   }
   draft.prefs = prefs;
@@ -734,31 +737,118 @@ function restorePreferences() {
       $("#remember-style").checked = true;
     }
     if (payload.recipient) {
-      $("#recipient-name").value = payload.recipient.name;
-      $("#relationship").value = payload.recipient.relationship;
-      if (Array.isArray(payload.recipient.interests)) {
-        setInterestControls(payload.recipient.interests);
-      }
-      for (const [id, value] of [
-        ["occasion", payload.recipient.occasion], ["intent", payload.recipient.intent]
-      ]) {
-        const select = $("#" + id);
-        if ([...select.options].some(option => option.value === value)) select.value = value;
-      }
-      if (/^\d{4}-\d{2}-\d{2}$/.test(payload.recipient.occasionDate ?? "")) {
-        $("#occasion-date").value = payload.recipient.occasionDate;
-      }
-      if (Number.isInteger(payload.recipient.ageYears) && payload.recipient.ageYears >= 0 && payload.recipient.ageYears <= 120) {
-        $("#recipient-age").value = payload.recipient.ageYears;
-      } else if (["child", "teen", "adult"].includes(payload.recipient.age)) {
-        state.savedAgeBand = payload.recipient.age;
-      }
-      for (const [id, value] of [["gift-preferences", payload.recipient.notes], ["gift-exclusions", payload.recipient.exclusions]]) {
-        if (typeof value === "string") $("#" + id).value = value;
-      }
-      $("#remember-recipient").checked = true;
+      restoreRecipientFields(payload.recipient);
     }
   } catch { /* Older or unavailable storage does not prevent gift search. */ }
+}
+
+function restoreRecipientFields(profile) {
+  $("#recipient-name").value = profile.name;
+  const fields = [
+    ["relationship", profile.relationship], ["occasion", profile.occasion], ["intent", profile.intent]
+  ];
+  for (const [id, value] of fields) {
+    const select = $("#" + id);
+    if ([...select.options].some(option => option.value === value)) select.value = value;
+  }
+  if (Array.isArray(profile.interests)) setInterestControls(profile.interests);
+  if (isScheduleDate(profile.occasionDate)) $("#occasion-date").value = profile.occasionDate;
+  if (Number.isInteger(profile.ageYears) && profile.ageYears >= 0 && profile.ageYears <= 120) {
+    $("#recipient-age").value = profile.ageYears;
+  } else if (["child", "teen", "adult"].includes(profile.age)) {
+    state.savedAgeBand = profile.age;
+  }
+  for (const [id, value] of [["gift-preferences", profile.notes], ["gift-exclusions", profile.exclusions]]) {
+    if (typeof value === "string") $("#" + id).value = value;
+  }
+  $("#remember-recipient").checked = true;
+}
+
+function memoryRelationship(relationship, key) {
+  if (relationship) return relationship;
+  try { return JSON.parse(key)[1] ?? ""; } catch { return ""; }
+}
+
+function renameMemoryRecipient(recipient, name) {
+  const previousKey = recipient.key;
+  const storageKeys = [giftScheduleStorageKey, historyStorage, preferenceStorage, cardDesignsKey];
+  const applied = [];
+  let updated;
+  try {
+    const snapshot = new Map(storageKeys.map(key => [key, localStorage.getItem(key)]));
+    let designs;
+    try { designs = JSON.parse(snapshot.get(cardDesignsKey)) ?? {}; } catch { designs = {}; }
+    updated = renameRecipientRecords(
+      { plans: planner.readPlans(), preferences: loadPreferences(), history: loadHistory(), designs },
+      { ...recipient, relationship: memoryRelationship(recipient.relationship, previousKey) }, name
+    );
+    if (updated.error) return updated;
+    const values = [updated.plans, updated.history, updated.preferences, updated.designs];
+    for (const [index, key] of storageKeys.entries()) {
+      const value = JSON.stringify(values[index]);
+      const original = snapshot.get(key);
+      if (value === original || (original === null && !Object.keys(values[index]).length)) continue;
+      localStorage.setItem(key, value);
+      applied.push([key, original]);
+    }
+  } catch {
+    for (const [key, original] of applied.reverse()) {
+      try {
+        if (original === null) localStorage.removeItem(key);
+        else localStorage.setItem(key, original);
+      } catch { /* The browser may have disabled storage. */ }
+    }
+    return { error: "This browser could not save the new name. Try again." };
+  }
+
+  const identity = { name: updated.name, relationship: updated.relationship, recipientKey: updated.key };
+  const renamePreferences = prefs => prefs?.recipientKey === previousKey ? { ...prefs, ...identity } : prefs;
+  if (readPreferences().recipientKey === previousKey) {
+    $("#recipient-name").value = identity.name;
+    $("#relationship").value = identity.relationship;
+  }
+  if (state.styleRecipient === previousKey) state.styleRecipient = updated.key;
+  state.lastPreferences = renamePreferences(state.lastPreferences);
+  if (state.lastRefinement) state.lastRefinement.preferences = renamePreferences(state.lastRefinement.preferences);
+  state.giftDrafts = new Map([...state.giftDrafts].map(([key, draft]) => {
+    const parts = JSON.parse(key);
+    if (parts[0] !== previousKey) return [key, draft];
+    const autoMessage = draft.message === giftMessage(draft);
+    parts[0] = updated.key;
+    draft.prefs = renamePreferences(draft.prefs);
+    if (autoMessage && draft.savedDate === undefined) draft.message = giftMessage(draft);
+    return [JSON.stringify(parts), draft];
+  }));
+  updateRememberedNames();
+  rerenderMemoryResults();
+  return { key: updated.key };
+}
+
+function startRecipientQuestionnaire(group) {
+  $("#gift-form").reset();
+  $("#zip").setCustomValidity("");
+  state.savedAgeBand = "";
+  setInterestControls([]);
+  $("#remembered-style").hidden = true;
+  $("#bundle-size-field").hidden = true;
+  const style = group.style ?? loadPreferences().style;
+  if (group.profile) {
+    restoreRecipientFields(group.profile);
+  } else if (group.key) {
+    $("#recipient-name").value = group.name;
+    const relationship = memoryRelationship(group.relationship, group.key);
+    if ([...$("#relationship").options].some(option => option.value === relationship)) $("#relationship").value = relationship;
+  }
+  if (style) {
+    applyStyle(style);
+    $("#remember-style").checked = true;
+    $("#remembered-style").hidden = !group.style;
+    $("#remembered-style").textContent = `Using the last shopping style saved for ${group.name}. You can change it here.`;
+  }
+  state.styleRecipient = readPreferences().recipientKey;
+  switchView("concierge", false);
+  showStep(1);
+  startQuestionnaireChat();
 }
 
 function loadHistory() {
@@ -934,7 +1024,10 @@ document.addEventListener("click", (event) => {
     }
     if (state.step === 2 && !$("#needed-by").reportValidity()) return;
     if (state.step === 1) restoreRecipientStyle(readPreferences());
-    showStep(Number(next.dataset.next));
+    const nextStep = Number(next.dataset.next);
+    recordQuestionnaireAnswer(state.step);
+    showStep(nextStep);
+    appendChatMessage(questionnairePrompts[nextStep], false, false);
   }
 
   const back = event.target.closest("[data-back]");
@@ -1050,7 +1143,45 @@ for (const selector of ["#recipient-name", "#relationship", "#recipient-age"]) {
   $(selector).addEventListener("input", () => { state.savedAgeBand = ""; });
 }
 
-function appendChatMessage(text, user = false) {
+const questionnairePrompts = {
+  1: "Who are you shopping for? Choose answers in the form or tell me their interests, the occasion, and what you want to spend.",
+  2: "What’s your budget, and would you like one gift or a bundle?",
+  3: "Ready to search? Choose what you want this browser to remember, then select Find gifts."
+};
+
+function placeConciergeChat(showResults) {
+  const slot = $(showResults ? "#results-chat-slot" : "#questionnaire-chat-slot");
+  const panel = $("#refine-results");
+  if (panel.parentElement !== slot) slot.append(panel);
+  $("#refine-title").textContent = showResults ? "Refine your picks" : "Concierge chat";
+  $("#refine-input-label").textContent = showResults ? "What would you change?" : "Tell me what you’re looking for";
+  $("#refine-input").placeholder = showResults ? "Try something quieter and under $60" : "Try coffee gifts, under $60";
+  $("#chat-current-criteria").hidden = showResults;
+  $("#review-refinement").hidden = !showResults || !state.lastRefinement?.diff.length;
+}
+
+function renderChatCriteria() {
+  const prefs = readPreferences();
+  const interests = prefs.interests.map(interestLabel).filter(Boolean).join(", ");
+  const budget = isSupportedBudget(prefs.budget) ? formatPrice(prefs.budget) : "Budget not set";
+  const occasion = $("#occasion").selectedOptions[0].textContent.trim();
+  const format = prefs.giftFormat === "individual" ? "Individual gifts"
+    : prefs.giftFormat === "either" ? `Individual or ${prefs.bundleCount}-item bundle` : `${prefs.bundleCount}-item bundle`;
+  $("#chat-current-criteria").textContent = [interests, occasion, budget, format].filter(Boolean).join(" · ");
+}
+
+function recordQuestionnaireAnswer(step) {
+  const prefs = readPreferences();
+  const occasion = $("#occasion").selectedOptions[0].textContent.trim();
+  const interests = prefs.interests.filter(interest => interest !== "flexible").map(interestLabel);
+  const format = prefs.giftFormat === "individual" ? "Individual gifts"
+    : prefs.giftFormat === "either" ? `Individual gifts or a ${prefs.bundleCount}-item bundle` : `${prefs.bundleCount}-item bundle`;
+  const answer = step === 1 ? [prefs.recipientKey && prefs.name, occasion, ...interests]
+    : [isSupportedBudget(prefs.budget) && formatPrice(prefs.budget), format];
+  appendChatMessage(answer.filter(Boolean).join(" · "), true, false);
+}
+
+function appendChatMessage(text, user = false, shareContext = true) {
   const log = $("#refine-log");
   const message = document.createElement("p");
   const author = document.createElement("strong");
@@ -1059,20 +1190,14 @@ function appendChatMessage(text, user = false) {
   message.append(author, document.createTextNode(text));
   log.append(message);
   log.scrollTop = log.scrollHeight;
-  state.recentChat = [...state.recentChat, { role: user ? "user" : "assistant", text }].slice(-4);
+  if (shareContext) state.recentChat = [...state.recentChat, { role: user ? "user" : "assistant", text }].slice(-4);
 }
 
-function startRefinementChat() {
-  state.lastRefinement = null;
-  state.giftDrafts.clear();
-  state.confirmation = null;
-  state.trendFilter = null;
-  $("#refine-change-status").textContent = "";
-  renderRefinementChange();
+function startQuestionnaireChat() {
   $("#refine-log").replaceChildren();
   $("#refine-input").value = "";
   state.recentChat = [];
-  appendChatMessage("Tell me what to change. You can adjust your budget, interests, occasion, gift format, priorities, or words to prefer or avoid.");
+  appendChatMessage(questionnairePrompts[1], false, false);
 }
 
 function setRefineBusy(label) {
@@ -1096,7 +1221,13 @@ async function runSearch(prefs, { fresh = false, fromChat = false } = {}) {
   if (!fresh && !fromChat) {
     $("#reminder-date").value = prefs.occasionDate;
     savePreferences();
-    startRefinementChat();
+    state.lastRefinement = null;
+    state.giftDrafts.clear();
+    state.confirmation = null;
+    state.trendFilter = null;
+    $("#refine-change-status").textContent = "";
+    renderRefinementChange();
+    appendChatMessage("I’ll check Walmart with the answers you’ve chosen.", false, false);
   }
   let catalog = null;
   let error = null;
@@ -1119,25 +1250,31 @@ async function runSearch(prefs, { fresh = false, fromChat = false } = {}) {
   state.lastError = error;
   $("#memory-status").textContent = "";
   renderResults(prefs, catalog, error, fromChat, !fresh && !fromChat);
+  state.step = 4;
+  placeConciergeChat(true);
   $$(".step-panel").forEach((panel) => panel.classList.remove("active"));
   $("#results").classList.add("active");
   queueDirectoryUpdate();
   updateProgress(4);
   if (!fromChat) {
+    if (!fresh) appendChatMessage(state.results.length
+      ? "Your recommendations are ready. Tell me what you’d like to change."
+      : "I didn’t find a match. Try a wider budget or a different interest.", false, false);
     $("#results-title").focus({ preventScroll: true });
     $("#questionnaire").scrollIntoView({ block: "start" });
   }
   return true;
 }
 
-async function requestChatRefinement(message, recent, signal) {
+async function requestChatRefinement(message, recent, preferences, showResults, signal) {
   const response = await fetch("/api/concierge/refine", {
     method: "POST", signal: AbortSignal.any([signal, AbortSignal.timeout(16500)]),
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      message, recent: recent.map(turn => ({ ...turn, text: turn.text.slice(0, 240) })),
-      preferences: validatedChatOptions(state.lastPreferences),
-      products: state.results.slice(0, 4).map(product => ({ name: product.name, price: product.price }))
+      message, stage: showResults ? "results" : "questionnaire",
+      recent: recent.map(turn => ({ ...turn, text: turn.text.slice(0, 240) })),
+      preferences: validatedChatOptions(preferences),
+      products: showResults ? state.results.slice(0, 4).map(product => ({ name: product.name, price: product.price })) : []
     })
   });
   const output = await response.json().catch(() => ({}));
@@ -1186,7 +1323,10 @@ $("#undo-refinement").addEventListener("click", () => {
 });
 
 async function applyRefinement(message, modelEnabled = true) {
-  if (!message || !state.lastPreferences || state.pendingSearch || state.pendingChat) return;
+  if (!message || state.pendingSearch || state.pendingChat) return;
+  const showResults = state.step === 4;
+  if (!showResults) restoreRecipientStyle(readPreferences());
+  const prior = showResults ? state.lastPreferences : readPreferences();
   const recent = state.recentChat;
   appendChatMessage(message, true);
   let proposal = null;
@@ -1197,7 +1337,7 @@ async function applyRefinement(message, modelEnabled = true) {
     $("#refresh-prices").disabled = true;
     setRefineBusy("Thinking…");
     try {
-      proposal = await requestChatRefinement(message, recent, controller.signal);
+      proposal = await requestChatRefinement(message, recent, prior, showResults, controller.signal);
     } catch (error) {
       fallback = error.message === "CHAT_DAILY_LIMIT"
         ? "AI chat has reached today’s limit. Basic edits are still available."
@@ -1209,15 +1349,22 @@ async function applyRefinement(message, modelEnabled = true) {
     }
     if (controller.signal.aborted) return;
   }
+  const current = showResults ? state.lastPreferences : readPreferences();
   const { preferences, changes, unhandled, search } = proposal
-    ? applyChatPatch(state.lastPreferences, proposal.patch)
-    : refinePreferences(message, state.lastPreferences);
+    ? applyChatPatch(current, proposal.patch)
+    : refinePreferences(message, current);
   const needsClarification = unhandled.length
     ? ` I couldn't apply “${unhandled.join("; ")}”. Try “Under $50,” “Switch to coffee,” or edit your answers.` : "";
   if (proposal) appendChatMessage(proposal.reply);
   else if (fallback) appendChatMessage(fallback);
   if (!changes.length) {
     if (!proposal) appendChatMessage(needsClarification.trim() || "Those settings are already applied.");
+    return;
+  }
+  if (!showResults) {
+    syncRefinementForm(preferences);
+    renderChatCriteria();
+    appendChatMessage(`Updated your answers · ${changes.join(" · ")}.${needsClarification}`, false, false);
     return;
   }
   const previous = {
@@ -1247,6 +1394,8 @@ $("#gift-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (state.step === 3 && $("#budget").checkValidity()) runSearch(readPreferences());
 });
+for (const type of ["input", "change"]) $("#gift-form").addEventListener(type, renderChatCriteria);
+$("#jump-questionnaire-chat").addEventListener("click", () => $("#refine-input").focus());
 
 $("#edit-search").addEventListener("click", () => showStep(1));
 $("#refresh-prices").addEventListener("click", () => {
@@ -1415,6 +1564,7 @@ $("#clear-memory").addEventListener("click", () => {
   try {
     localStorage.removeItem(preferenceStorage);
     localStorage.removeItem(historyStorage);
+    localStorage.removeItem(cardDesignsKey);
   } catch {
     $("#clear-memory").textContent = "Could not clear saved data";
     return;
@@ -1436,6 +1586,7 @@ try { state.ranking = validRankSettings(JSON.parse(localStorage.getItem(rankingS
 restoreRecipientStyle(readPreferences());
 updateRememberedNames();
 showStep(1, false);
+startQuestionnaireChat();
 if (location.hash === "#settings" || new URLSearchParams(location.search).get("view") === "settings") {
   switchView("method", false);
   $("#settings").scrollIntoView();

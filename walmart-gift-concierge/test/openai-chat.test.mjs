@@ -20,6 +20,7 @@ test("chat connects to OpenAI server-side with bounded data and applies a valida
   const { openaiRefinement } = await import("../worker/openai-chat.mjs");
   const response = await openaiRefinement(request({
     message: "She plays PlayStation late, so something quiet please. No cables.",
+    stage: "questionnaire",
     preferences: { ...options, name: "PrivateTestName", zip: "95000", occasionDate: "2030-12-25" },
     products: [{ name: "Wireless headset", price: 34.99, sourceUrl: "https://example.net" }]
   }), { OPENAI_API_KEY: "fake-server-token", DB: quota({ calls: 1 }) }, async (url, init) => {
@@ -27,6 +28,7 @@ test("chat connects to OpenAI server-side with bounded data and applies a valida
     assert.equal(init.headers.authorization, "Bearer fake-server-token");
     const body = JSON.parse(init.body);
     assert.equal(body.store, false);
+    assert.equal(JSON.parse(body.input).stage, "questionnaire");
     assert.equal(body.text.format.strict, true);
     assert.ok(body.text.format.schema.properties.patch.properties.interests.items.enum.includes("food:tea"));
     assert.ok(!init.body.includes("PrivateTestName") && !init.body.includes("95000") && !init.body.includes("example.net"));
