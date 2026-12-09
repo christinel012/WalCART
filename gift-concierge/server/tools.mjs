@@ -167,13 +167,13 @@ const TOOLS = [
   },
   {
     name: "present_message",
-    description: "Put a gift message on the greeting card editor. Write it in the shopper's voice, to the recipient. You do not know the recipient's name: write {name} where it belongs and the page fills it in. Do not sign it: the card has a separate From line the shopper fills in. Keep it under 60 words unless asked otherwise.",
+    description: "Put a gift message on the greeting card editor. Write it in the shopper's voice, to the recipient. You do not know the recipient's name: write {name} where it belongs and the page fills it in. Do not sign it: the card has a separate From line the shopper fills in. 240 characters at most (it has to fit under the card's picture); a longer one is sent back.",
     input_schema: {
       type: "object",
       properties: {
         occasion: { type: "string", description: "e.g. Birthday, Christmas, Thank you. Defaults to the brief's occasion." },
         style: { type: "string", enum: ["warm", "minimal"], description: "Card artwork: warm painted illustration, or minimal line drawing." },
-        text: { type: "string" },
+        text: { type: "string", description: "The words, 240 characters at most." },
         item_id: { type: "string", description: "The gift the message goes with, if any." }
       },
       required: ["text"]
@@ -203,6 +203,15 @@ const TOOLS = [
 // The flag is on every request, streamed or not (non-streaming requests ignore it), so the tool list, the start of every
 // request, stays the same from turn to turn and the cache and earlier thinking blocks stay valid.
 export const toolDefinitions = TOOLS.map(tool => ({ ...tool, eager_input_streaming: true }));
+
+/** Step 24: a card message's limit, and how one still too long after being sent back is cut: at the last sentence that fits, else the last word. */
+export const CARD_MESSAGE_MAX = 240;
+export function shortenMessage(text, max = CARD_MESSAGE_MAX) {
+  const head = String(text).slice(0, max);
+  const sentence = head.match(/^[\s\S]*[.!?](?=\s|$)/)?.[0];
+  if (sentence && sentence.length >= max * 0.5) return sentence.trim();
+  return `${head.slice(0, max - 1).replace(/\s+\S*$/, "")}…`;
+}
 
 const compact = p => ({
   id: p.id, name: p.name.slice(0, 120), brand: p.brand ?? undefined, price: p.price, was_price: p.wasPrice ?? undefined,
@@ -255,6 +264,25 @@ export function usable(ctx, list) {
   return { kept, hidden, late };
 }
 
+/**
+ * Counts along the rule-based searches (step 25), so an empty result can say where it got stuck: how many searches
+ * failed, how many products came back, and how many were left out (and by which phrase to avoid) or arrive too late.
+ */
+export function tallySearch(ctx, { products = [], error = null } = {}) {
+  const s = ctx.stats ??= { calls: 0, errors: 0, codes: [], returned: 0, hidden: 0, late: 0, kept: 0, blockers: {} };
+  s.calls++;
+  if (error) { s.errors++; s.codes.push(error.code ?? "ERROR"); return s; }
+  const words = ctx.exclusions(), given = ctx.givenItemIds(), urgency = ctx.plan().urgency;
+  s.returned += products.length;
+  for (const p of products) {
+    const word = matchesExclusion(p, words);
+    if (isBannedProduct(p) || word || given.has(p.id)) { s.hidden++; if (word) s.blockers[word] = (s.blockers[word] ?? 0) + 1; }
+    else if (!arrivesInTime(p, urgency)) s.late++;
+    else s.kept++;
+  }
+  return s;
+}
+
 async function walmartCall(ctx, run) {
   if (ctx.walmartCalls >= ctx.limits.walmartCallsPerRun) {
     return { error: "The search allowance for this turn is used up. Work with the products you already have and call present_recommendations." };
@@ -272,10 +300,11 @@ async function walmartCall(ctx, run) {
  * pick gives way to another bundle, or loses that item; a bundle reusing an item of an earlier bundle is dropped. No rule
  * is relaxed: every item kept passed the same checks. repair (the last resort after two failures) is as before.
  */
-export function validatePresentation(ctx, input, { repair = false, fix = false } = {}) {
+export function validatePresentation(ctx, input, { repair = false, fix = false, priceCap = null } = {}) {
   const answers = ctx.session.answers, budget = ctx.budget(), words = ctx.exclusions(), given = ctx.givenItemIds(), urgency = ctx.plan().urgency;
   const errors = [];
-  const check = (id, label, { priceLimit = budget } = {}) => {
+  // priceCap (step 25): only the rescue after an empty search lets single gifts go a little over the budget; bundles never.
+  const check = (id, label, { priceLimit = priceCap ?? budget } = {}) => {
     const p = ctx.products.get(String(id));
     if (!p) return { error: `${label}: item_id ${id} did not come from a tool result in this conversation.` };
     if (ctx.unavailable?.has(p.id)) return { error: `${label}: "${p.name.slice(0, 50)}" is no longer available.` };
@@ -625,8 +654,14 @@ const handlers = {
   },
 
   async present_message(ctx, input) {
-    const body = String(input.text ?? "").trim().slice(0, 700);
+    let body = String(input.text ?? "").trim();
     if (body.length < 5) return { error: "The message text is empty." };
+    // Step 24: the words must fit under the card's picture. Too long: sent back once with the limit; a second time, cut
+    // at the last sentence (or word) that fits.
+    if (body.length > CARD_MESSAGE_MAX) {
+      if (!ctx.messageTooLong) { ctx.messageTooLong = true; return { error: `The message is ${body.length} characters. Keep it to ${CARD_MESSAGE_MAX} characters or fewer and call present_message again.` }; }
+      body = shortenMessage(body);
+    }
     const occasion = String(input.occasion || ctx.session.answers.occasion || "Just because");
     const style = input.style === "minimal" ? "minimal" : "warm";
     const itemId = ctx.products.has(String(input.item_id)) ? String(input.item_id) : null;

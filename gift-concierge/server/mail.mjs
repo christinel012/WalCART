@@ -21,7 +21,13 @@ export function mailSettings(env = process.env) {
   return {
     available: Boolean(clientId && clientSecret && key), clientId, clientSecret, key,
     publicUrl: String(env.PUBLIC_URL || "http://localhost:8790").replace(/\/+$/, ""),
-    perAccount: positive(env.MAIL_DAILY_PER_ACCOUNT, 10), total: positive(env.MAIL_DAILY_TOTAL, 200)
+    perAccount: positive(env.MAIL_DAILY_PER_ACCOUNT, 10), total: positive(env.MAIL_DAILY_TOTAL, 200),
+    // Step 27: the prototype's own mailbox, used when the shopper has not connected theirs. The address is a plain setting;
+    // its refresh token comes sealed (as in mail_accounts) from a secret, or, on a developer's machine, from the local
+    // database's connected account with that address. Its own daily limits.
+    defaultEmail: String(env.MAIL_DEFAULT_EMAIL ?? "").trim().toLowerCase() || null,
+    defaultToken: String(env.MAIL_DEFAULT_TOKEN ?? "").trim() || null,
+    defaultPerUser: positive(env.MAIL_DEFAULT_USER_DAILY, 50), defaultTotal: positive(env.MAIL_DEFAULT_SITE_DAILY, 200)
   };
 }
 

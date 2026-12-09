@@ -87,7 +87,7 @@ export function normalizeProduct(item) {
   };
 }
 
-export function createWalmart({ db, consumerId, keyVersion, privateKeyFile, privateKey, fetchImpl = fetch, now = Date.now, log = console }) {
+export function createWalmart({ db, consumerId, keyVersion, privateKeyFile, privateKey, fetchImpl = fetch, now = Date.now, log = console, dailyLimit = null }) {
   const configured = Boolean(consumerId && keyVersion && (privateKey || privateKeyFile));
   let key = privateKey || null;
 
@@ -100,6 +100,10 @@ export function createWalmart({ db, consumerId, keyVersion, privateKeyFile, priv
     return { consumerId, keyVersion, privateKey: key };
   }
 
+  function callsTodayCount() {
+    const day = new Date(now()).toISOString().slice(0, 10);
+    return db.prepare("SELECT count FROM api_calls WHERE day = ?").get(day)?.count ?? 0;
+  }
   function countCall() {
     const day = new Date(now()).toISOString().slice(0, 10);
     db.prepare("INSERT INTO api_calls (day, count) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET count = count + 1").run(day);
@@ -136,6 +140,8 @@ export function createWalmart({ db, consumerId, keyVersion, privateKeyFile, priv
     const hit = db.prepare("SELECT body, fetched_at FROM api_cache WHERE key = ?").get(cacheKey);
     if (hit && now() - hit.fetched_at < TTL[kind]) return { data: JSON.parse(hit.body), cached: true };
     credentials(); // fail before counting a call that cannot be made
+    // The public demo's daily cap (step 12): past it, nothing new is asked of Walmart until tomorrow (cached answers still serve).
+    if (dailyLimit && callsTodayCount() >= dailyLimit) throw new WalmartError("WALMART_DAILY_LIMIT", "today's Walmart allowance for this demo is used up; please try again tomorrow");
     countCall();
     const data = await request(url);
     db.prepare("INSERT INTO api_cache (key, body, fetched_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET body = excluded.body, fetched_at = excluded.fetched_at")

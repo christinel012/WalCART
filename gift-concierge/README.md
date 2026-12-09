@@ -95,6 +95,20 @@ A recipient card can wear any design from the style list: metal, three cute ones
 
 Data lives in `data/concierge.sqlite` (ignored by git). Deleting a user removes their recipients, sessions, conversations and cards.
 
+## Adding art (cards, borders, stickers, recipient card designs)
+
+New pictures need no code change. Put the originals in `art-inbox/` and run `python scripts/add_art.py` (Python with Pillow and numpy; `--dry-run` only reports). The folder a file is in decides what it becomes; names use small letters, digits and hyphens.
+
+| Folder | Becomes | What to supply |
+|---|---|---|
+| `art-inbox/cards/<occasion>/` | a greeting card for that occasion | 3:4, picture in the upper part, the lower third left as clear paper |
+| `art-inbox/cards/general/<group>/` | a greeting card for any occasion, shown under `<group>` | the same |
+| `art-inbox/frames/` | a border | transparent PNG, 3:4, with a clear middle. A thin one (decoration in the outer 6%, corners up to 12%) is laid over the card. A thick one (a picture frame, a garland) holds the whole card, shown smaller, in its middle; leave at least 55% clear each way |
+| `art-inbox/stickers/` | a sticker set | transparent PNG, 3:4, stickers in the top-left corner and in the bottom-right corner, nothing across the middle. The top-left group goes over the picture; the bottom-right group is shown small, beside the mark |
+| `art-inbox/recipient/<group>/` | a recipient card design, shown under `<group>` | about 3:2, landscape; the name is printed in the lower left |
+
+The script resizes each picture, measures what the app needs (where the words may start on a greeting card; the clear middle of a thick border; light or dark lettering on a recipient card), places the stickers where they never touch the words, writes the web copy to `web/assets/cards/` and adds it to `greeting-cards.json`, `frames.json`, `stickers.json` or `recipient-styles.json`. It refuses a card whose picture reaches too low, a border whose clear middle is too small and a sticker picture with something across the middle, and says why (`--force` adds them anyway). A file whose key already exists replaces the old one. Finished originals move to `art-inbox/done/`; the inbox is not in git. Labels can be edited in the four lists afterwards. The running app reads the lists on every request, so a page refresh shows new art; the online copy changes with the next deploy.
+
 ## Demo data
 
 ```sh
@@ -156,6 +170,36 @@ A Dates entry's kind, month and day are read from its words when it is added or 
 
 The API gives no arrival date for a ZIP code, so the needed-by date is used like this: a week or less leaves out marketplace sellers, pre-orders and items stores do not carry; up to two weeks leaves out pre-orders and prefers items sold by Walmart; holidays suggest the day before as the date. The ZIP is used on the server to show the nearest Walmart store beside the results.
 
+## Deploy (Google Cloud Run)
+
+The app runs anywhere a container runs; these are the steps for Cloud Run (project `walmart-517106`, region `us-west1`). The commands below are run by hand, once each, by the person deploying.
+
+**What changes online (`PUBLIC_MODE=1`).** Without `PUBLIC_MODE` the app behaves exactly as on a laptop.
+- The whole site is behind one access code (`ACCESS_CODE`). Without the signed access cookie, every page goes to a plain access page ("Gift Concierge", "A student prototype. Enter the access code to continue.", no Walmart name, logo or colours), every API answers 401 `{ code: "ACCESS" }`, and every file is refused. Only `GET /healthz`, `/robots.txt` and the access page itself are open. The cookie is signed, `HttpOnly`, `SameSite=Lax`, `Secure` behind HTTPS, and lasts 30 days. Five wrong codes from one address within 10 minutes lock that address for 10 minutes. The address is the right-most entry of `X-Forwarded-For` (the one Cloud Run's front end adds); without that header, the connection's own address. The Google sign-in callback is a top-level visit from the same browser, so it carries the cookie and works as usual.
+- Not for search engines: every response has `X-Robots-Tag: noindex, nofollow`, and `/robots.txt` disallows everything.
+- Every sign-in makes a new account (never found again by name or address; the browser's cookie is the only way back), and no address is kept. The sign-in page says: "This is a public demo. Use any name, and please don't enter real personal details."; the footer says the data is cleared on every restart or update and can be deleted in My data.
+- Daily caps (environment variables, defaults in brackets): messages per account (`CAP_MESSAGES_PER_ACCOUNT`, 40); Claude spend for the whole site (`CAP_CLAUDE_USD_PER_DAY`, 3 dollars; after that the rules answer and the chat says so); Walmart calls (`CAP_WALMART_CALLS_PER_DAY`, 4500; after that only cached answers); new accounts per address per hour (`CAP_ACCOUNTS_PER_IP_HOUR`, 30).
+- The database is a file in the container's temporary folder (`DB_FILE=/tmp/gift-concierge/concierge.sqlite`): it starts empty after every restart or redeploy, which also ends Gmail connections (connect again). `COOKIE_SECRET` and `MAIL_TOKEN_KEY` come from Secret Manager, so cookies stay valid across restarts. One instance, always on.
+- Host settings: `HOST` (default `127.0.0.1`; `0.0.0.0` in the container), `PORT` (Cloud Run sets 8080), `GET /healthz` answers `{ ok: true }` without asking any outside service. The Walmart private key can be given as PEM text in `WALMART_PRIVATE_KEY` (a literal `\n` may stand for each line break) instead of a file.
+
+**1. Stage.** `npm run stage` builds `.deploy/` (git-ignored): `server/`, `web/`, `research/`, `package.json`, `package-lock.json`, the `Dockerfile` (on `node:26-slim`, `npm ci --omit=dev`, runs as the unprivileged `node` user), a `.dockerignore`, the questionnaire, and the data the app reads while running: `data/story-runs.json`, `data/snapshot.sqlite` and `data/product_trend_mapping_supplement.csv` (nothing in `data/team/` is read while running). It never copies `.env`, key files, `data/concierge.sqlite`, `data/upload/`, `test/` or `scripts/`, and stops with an error if any such file is in the folder. It prints the file count and size.
+
+**2. Secrets.** `powershell -ExecutionPolicy Bypass -File scripts\push-secrets.ps1` sends, through standard input, `ANTHROPIC_API_KEY`, `WALMART_CONSUMER_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `MAIL_TOKEN_KEY` from `.env`, `WALMART_PRIVATE_KEY` from the file `WALMART_PRIVATE_KEY_FILE` points to, `COOKIE_SECRET` (made at random the first time, then kept) and `ACCESS_CODE` (asked for, not shown). The screen shows only each name and "created", "updated", "kept" or "skipped". The Cloud Run service account needs the Secret Manager Secret Accessor role on them.
+
+**3. Deploy.** From the `gift-concierge` folder (`WALMART_KEY_VERSION` is the value in `.env`, usually 1):
+
+```
+gcloud run deploy gift-concierge --source .deploy --project walmart-517106 --region us-west1 --allow-unauthenticated --min-instances 1 --max-instances 1 --memory 512Mi --timeout 300 --set-env-vars "PUBLIC_MODE=1,HOST=0.0.0.0,DB_FILE=/tmp/gift-concierge/concierge.sqlite,WALMART_KEY_VERSION=1,PUBLIC_URL=https://gift-concierge-REPLACE.us-west1.run.app" --set-secrets "ANTHROPIC_API_KEY=ANTHROPIC_API_KEY:latest,WALMART_CONSUMER_ID=WALMART_CONSUMER_ID:latest,WALMART_PRIVATE_KEY=WALMART_PRIVATE_KEY:latest,GOOGLE_CLIENT_ID=GOOGLE_CLIENT_ID:latest,GOOGLE_CLIENT_SECRET=GOOGLE_CLIENT_SECRET:latest,MAIL_TOKEN_KEY=MAIL_TOKEN_KEY:latest,COOKIE_SECRET=COOKIE_SECRET:latest,ACCESS_CODE=ACCESS_CODE:latest"
+```
+
+Run the deploy command from PowerShell, not Git Bash: Git Bash rewrites `/tmp/...` and `https://...` inside the arguments into Windows paths, and the container then fails to open its database (this happened on the first deploy, 2026-12-08). On `run.app` the path `/healthz` is answered by Google's front end, not the app; Cloud Run's own startup check is a TCP probe on the port, so nothing depends on it.
+
+Leave out of `--set-secrets` any secret the script reported as skipped (a missing one stops the deploy; without the Google ones, email is simply off). The service's address is known only after the first deploy. Put it in `PUBLIC_URL` (`gcloud run services update gift-concierge --project walmart-517106 --region us-west1 --update-env-vars PUBLIC_URL=https://<the address>`), and add `https://<the address>/api/mail/google/callback` to the OAuth client's authorized redirect URIs in Google Cloud Console (and the address's origin to its JavaScript origins, if asked). Until then email is the only thing that does not work. `--min-instances 1` keeps one instance always on (and billed); `--max-instances 1` because the database is a file in that instance.
+
+**4. The default sender (optional).** Online the database starts empty on every restart, so a shopper's own Gmail connection does not last; cards can instead go from the prototype's own mailbox. Two settings: `MAIL_DEFAULT_EMAIL` (that mailbox's address, a plain setting) and the secret `MAIL_DEFAULT_TOKEN` (its refresh token, sealed with `MAIL_TOKEN_KEY` exactly as the app stores connections, so it is useless without that key). Connect the mailbox once in the local app (My data > Connect Gmail, signed in to Google as that address), then run `powershell -ExecutionPolicy Bypass -File scripts\push-default-sender.ps1 -Project walmart-517106 -Email <address> [-Gcloud <path>]`. It reads the sealed token from `data/concierge.sqlite` (it stops with "connect this mailbox once in the local app first" if there is none), sends it to Secret Manager as `MAIL_DEFAULT_TOKEN` through standard input, prints only the secret's name and "created" or "updated", and prints the two changes for the service without running them: `--update-secrets=MAIL_DEFAULT_TOKEN=MAIL_DEFAULT_TOKEN:latest` and `--update-env-vars=MAIL_DEFAULT_EMAIL=<address>`. A shopper's own connection, when present, is used first. The default sender has its own daily limits: `MAIL_DEFAULT_USER_DAILY` (50 per shopper) and `MAIL_DEFAULT_SITE_DAILY` (200 for the site); `mail_log` counts which kind sent each card and never the recipient. On a laptop, `MAIL_DEFAULT_EMAIL` alone is enough: the local database's connected account with that address is used.
+
+The Google sign-in app must be **In production** for the default sender's authorisation to last. In **Testing** it ends after 7 days: reconnect the mailbox in the local app and run the script again. Until then the page says "I'm sorry, our mailbox couldn't send this just now. You can send it from your own Gmail instead." and the card stays saved.
+
 ## Known limits
 
 - Sign-in has no password. A production version would use Walmart account sign-in.
@@ -165,7 +209,8 @@ The API gives no arrival date for a ZIP code, so the needed-by date is used like
 - "Add all to cart" for a bundle uses a comma-separated affiliate cart link that has not been verified with a real cart.
 - The team's trend data covers one window (1 to 22 November 2026) and 26 usable keywords; ten interest groups have no trend keyword.
 - The entry page borrows Walmart.com's layout; its department links and shelves open Walmart.com, and only the banner and the Gifting link lead into the prototype.
-- "Send" emails the card only from a Gmail the shopper has connected; without one (or on a server without the Google client) nothing is sent.
+- "Send" emails the card from a Gmail the shopper has connected, or else from the prototype's own mailbox when one is set up (step 27); without either (or on a server without the Google client) nothing is sent.
+- "Check out" in the gift box is a demonstration: no order is placed and nothing is charged. Buying happens at Walmart.com through View at Walmart or Add to cart.
 - Greeting-card and background artwork was generated with AI.
 - Walmart I/O terms: 5,000 calls a day, no redistribution of the data, purchases happen at Walmart.com.
 

@@ -11,6 +11,7 @@ import { missingRequired } from "./brief.mjs";
 import { addUsage, AgentUnavailable, buildFirstMessage, createClaudeClient, fillReserveReasons, preSearch, recordTiming, recordUsage, refreshSide, rulesSelection, runAgent, screenNote, withPreSearch } from "./agent.mjs";
 import { allFieldSpecs, applyAnswers, intakeTurn, openIntake, saveUi, storyScript } from "./intake.mjs";
 import { loadResearch, trendIsCurrent } from "./research.mjs";
+import { applyAdjustment, rescueSelection, RESCUE_LINES } from "./rescue.mjs";
 import { isBannedProduct, validateAnswers } from "./brief.mjs";
 import { deliveryNote, deliveryPlan } from "./delivery.mjs";
 import { artKey, cardKeyFor, createRunContext, saveRecommendations } from "./tools.mjs";
@@ -22,6 +23,7 @@ import { createMomentum, loadTrendTable } from "./trends.mjs";
 import { openSnapshot } from "./snapshot.mjs";
 import { buildMessage, cardJpeg, createGoogle, displayName, GMAIL_SCOPES, mailSettings, seal, singleAddress, subjectFor, unseal } from "./mail.mjs";
 import { isExampleAddress } from "../web/mail.js";
+import { ACCESS_PAGE, clientIp, cookieFlags, createAccessGate } from "./access.mjs";
 import {
   addDays, DATE_KINDS, daysFrom, holidaysBetween, kindOccasion, majorHolidays, kindTheme, nextOccurrence, occurrencesBetween, pacificToday, seasonalPick
 } from "./calendar.mjs";
@@ -60,8 +62,40 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   // "Today" for the calendar and the seasonal theme: Pacific time, or a fixed day (tests, and TODAY= for a check by hand).
   today = () => (/^\d{4}-\d{2}-\d{2}$/.test(settings.today ?? "") ? settings.today : pacificToday()) }) {
   const app = express();
+  app.disable("x-powered-by");
+  app.set("trust proxy", false);  // the client's address is read from X-Forwarded-For by hand (access.mjs, clientIp)
+  // Step 12: the cookie secret comes from the environment online (the database is emptied on every restart there).
+  const secret = settings.cookieSecret || setting(db, "cookie_secret", () => crypto.randomBytes(32).toString("hex"));
+  const publicMode = Boolean(settings.publicMode), caps = settings.caps ?? config.caps;
+
+  // ---- host settings and the public demo's gate (step 12) -------------------
+  if (publicMode) {
+    // Not for search engines: every answer says so, and robots.txt turns everything away.
+    app.use((_req, res, next) => { res.setHeader("X-Robots-Tag", "noindex, nofollow"); next(); });
+  }
+  // For the platform's health check: no outside service is asked.
+  app.get("/healthz", (_req, res) => res.json({ ok: true }));
+  if (publicMode) {
+    app.get("/robots.txt", (_req, res) => res.type("text/plain").send("User-agent: *\nDisallow: /\n"));
+  }
+  const gate = publicMode && settings.accessCode ? createAccessGate({ code: settings.accessCode, secret }) : null;
+  if (gate) {
+    app.get("/access", (_req, res) => res.set("cache-control", "no-store").type("html").send(ACCESS_PAGE));
+    app.post("/api/access", express.json({ limit: "4kb" }), (req, res) => {
+      const result = gate.attempt(req, req.body?.code);
+      if (result.cookie) res.setHeader("set-cookie", `gc_access=${result.cookie}; ${cookieFlags(req, 30 * 86400)}`);
+      res.status(result.status).json(result.body);
+    });
+    // Everything else needs the access cookie: an API answers 401, a page goes to the access page, a file is refused.
+    app.use((req, res, next) => {
+      if (gate.has(req)) return next();
+      if (req.path.startsWith("/api/")) return res.status(401).json({ code: "ACCESS", message: "Enter the access code first." });
+      const page = req.method === "GET" && !/\.[a-z0-9]+$/i.test(req.path);
+      if (page) return res.redirect(302, `/access${req.originalUrl && req.originalUrl !== "/" ? `?next=${encodeURIComponent(req.originalUrl)}` : ""}`);
+      return res.status(401).type("text/plain").send("Enter the access code first.");
+    });
+  }
   app.use(express.json({ limit: "6mb" }));
-  const secret = setting(db, "cookie_secret", () => crypto.randomBytes(32).toString("hex"));
 
   // ---- login -------------------------------------------------------------
   const sign = userId => `${userId}.${crypto.createHmac("sha256", secret).update(String(userId)).digest("hex")}`;
@@ -77,10 +111,24 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     next();
   };
 
+  const newAccounts = new Map();  // ip -> creation times in the last hour (the public demo's cap)
   app.post("/api/login", (req, res) => {
     const identifier = String(req.body?.identifier ?? "").trim().slice(0, 120);
     if (identifier.length < 2) return res.status(400).json({ code: "INVALID_LOGIN", message: "Enter a name or an email address." });
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
+    if (publicMode) {
+      // The public demo (step 12): every sign-in is a new account, never found again by name or address; the cookie is
+      // the only way back. No address is kept.
+      const ip = clientIp(req), hourAgo = Date.now() - 3_600_000;
+      const recent = (newAccounts.get(ip) ?? []).filter(t => t > hourAgo);
+      if (recent.length >= caps.accountsPerIpPerHour) return res.status(429).json({ code: "TOO_MANY_ACCOUNTS", message: "I'm sorry, too many new accounts were made from here in the last hour. Please try again a little later." });
+      newAccounts.set(ip, [...recent, Date.now()]);
+      const name = (isEmail ? identifier.split("@")[0] : identifier).slice(0, 60);
+      const fresh = { id: Number(db.prepare("INSERT INTO users (name, email) VALUES (?, NULL)").run(name).lastInsertRowid), name, email: null };
+      seedDemo(fresh); storyCards(fresh); storyCardEntries(fresh);
+      res.setHeader("set-cookie", `gc=${sign(fresh.id)}; ${cookieFlags(req, 2592000)}`);
+      return res.json({ user: fresh });
+    }
     let user = isEmail
       ? db.prepare("SELECT * FROM users WHERE email = ?").get(identifier.toLowerCase())
       : db.prepare("SELECT * FROM users WHERE email IS NULL AND lower(name) = lower(?)").get(identifier);
@@ -92,11 +140,11 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     seedDemo(user);
     storyCards(user);
     storyCardEntries(user);
-    res.setHeader("set-cookie", `gc=${sign(user.id)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+    res.setHeader("set-cookie", `gc=${sign(user.id)}; ${cookieFlags(req, 2592000)}`);
     res.json({ user: { id: user.id, name: user.name, email: user.email } });
   });
-  app.post("/api/logout", (_req, res) => {
-    res.setHeader("set-cookie", "gc=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+  app.post("/api/logout", (req, res) => {
+    res.setHeader("set-cookie", `gc=; ${cookieFlags(req, 0)}`);
     res.json({ ok: true });
   });
   app.get("/api/me", (req, res) => {
@@ -104,6 +152,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     if (user) { seedDemo(user); storyCards(user); storyCardEntries(user); }
     // The seasonal theme (step 16): the home, calendar, card pages and My data follow it while it is on.
     res.json({ user, agent: client ? { model: settings.model } : null, walmartConfigured: walmart.configured,
+      publicMode,
       seasonalOn: user ? seasonalOn(user.id) : true, seasonal: user ? seasonalFor(user.id) : null, today: today(),
       mail: user ? mailStatus(user.id) : { available: mail.available, connected: false, email: null, leftToday: 0 } });
   });
@@ -148,7 +197,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   /** A chat's latest saved greeting card (as on the preference card page), or null. */
   const savedCardOf = sessionId => {
     const g = db.prepare("SELECT * FROM greeting_messages WHERE session_id = ? AND saved = 1 ORDER BY id DESC LIMIT 1").get(sessionId);
-    return g ? { id: g.id, sessionId, occasion: g.occasion, card: g.card_key || cardKeyFor(g.occasion, g.style), text: g.body, from: g.sign_off, date: g.created_at } : null;
+    return g ? { id: g.id, sessionId, occasion: g.occasion, card: g.card_key || cardKeyFor(g.occasion, g.style), frame: g.frame ?? null, sticker: g.sticker ?? null, text: g.body, from: g.sign_off, date: g.created_at } : null;
   };
   /**
    * The gifts chosen between two days (UTC; the page places each on its own local day): one marker per chat, with its
@@ -203,7 +252,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     let recipientId = null;
     if (req.body?.recipientId != null && req.body.recipientId !== "") {
       const row = db.prepare("SELECT id FROM recipients WHERE id = ? AND user_id = ? AND has_card = 1").get(Number(req.body.recipientId), req.user.id);
-      if (!row) return res.status(404).json({ code: "NOT_FOUND", message: "That card isn't here any more." });
+      if (!row) return res.status(404).json({ code: "NOT_FOUND", message: "I'm sorry, I couldn't find that card any more. Please open it again from your gifts." });
       recipientId = row.id;
     }
     const entry = addDateEntry(db, { userId: req.user.id, recipientId, label, kind, month, day });
@@ -281,7 +330,43 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     try { cards = parse(fs.readFileSync(path.join(cardsDir, "greeting-cards.json"), "utf8"), {}).cards ?? []; } catch { /* no list yet */ }
     return cards.filter(c => /^[a-z0-9-]+$/.test(c?.key ?? "") && /^[a-z0-9-]+\.jpg$/.test(c?.file ?? "")).map(c => ({ key: c.key, label: String(c.label ?? c.key),
       kind: c.kind === "general" ? "general" : "occasion", occasion: c.occasion ?? null, group: c.group ?? null, file: c.file,
+      // Where the words may start on this card (step 24): its picture ends above; 0.64 when the list gives none.
+      textTop: Number.isFinite(Number(c.textTop)) && Number(c.textTop) > 0.5 && Number(c.textTop) < 0.8 ? Number(c.textTop) : 0.64,
       picture: fs.existsSync(path.join(cardsDir, c.file)) }));
+  }
+  /**
+   * The card borders (steps 28 and 29), read from frames.json each time like the cards. Kept only when the key is plain,
+   * and the kind is "drawn" with a known style or "image" with a frame-<name>.png|webp file that is there. An image
+   * border passes on its thumb (frame-<name>-thumb.png|webp, when there) and its opening (a thick frame: the card goes
+   * inside it); one whose opening is present but not four sensible fractions is dropped, as it would cover the words.
+   */
+  const FRAME_STYLES = new Set(["line", "double", "gold", "corners"]);
+  const listFile = (name, pattern) => typeof name === "string" && pattern.test(name) && fs.existsSync(path.join(cardsDir, name));
+  const validOpening = o => Array.isArray(o) && o.length === 4 && o.every(n => typeof n === "number" && Number.isFinite(n))
+    && o[0] >= 0 && o[0] < o[2] && o[2] <= 1 && o[1] >= 0 && o[1] < o[3] && o[3] <= 1 && o[2] - o[0] >= 0.5 && o[3] - o[1] >= 0.5;
+  function cardFrames() {
+    let frames = [];
+    try { frames = parse(fs.readFileSync(path.join(cardsDir, "frames.json"), "utf8"), {}).frames ?? []; } catch { /* no list yet */ }
+    if (!Array.isArray(frames)) return [];
+    return frames.filter(f => /^[a-z0-9-]+$/.test(f?.key ?? "") && (
+      (f.kind === "drawn" && FRAME_STYLES.has(f.style)) ||
+      (f.kind === "image" && listFile(f.file, /^frame-[a-z0-9-]+\.(png|webp)$/) && (f.opening === undefined || validOpening(f.opening)))))
+      .map(f => ({ key: f.key, label: String(f.label ?? f.key), kind: f.kind, ...(f.kind === "drawn" ? { style: f.style } : {
+        file: f.file, ...(listFile(f.thumb, /^frame-[a-z0-9-]+-thumb\.(png|webp)$/) ? { thumb: f.thumb } : {}), ...(f.opening !== undefined ? { opening: f.opening } : {}) }) }));
+  }
+  /**
+   * The sticker sets (step 29), read from stickers.json each time. Kept when the key is plain and the file is a
+   * sticker-<name>.png|webp that is there; thumb as for borders; fromWidth (how wide the From line may be beside the
+   * bottom-right stickers) is a number from 0.2 to 0.84, else 0.5.
+   */
+  function cardStickers() {
+    let sets = [];
+    try { sets = parse(fs.readFileSync(path.join(cardsDir, "stickers.json"), "utf8"), {}).stickers ?? []; } catch { /* no list yet */ }
+    if (!Array.isArray(sets)) return [];
+    return sets.filter(s => /^[a-z0-9-]+$/.test(s?.key ?? "") && listFile(s.file, /^sticker-[a-z0-9-]+\.(png|webp)$/))
+      .map(s => ({ key: s.key, label: String(s.label ?? s.key), file: s.file,
+        ...(listFile(s.thumb, /^sticker-[a-z0-9-]+-thumb\.(png|webp)$/) ? { thumb: s.thumb } : {}),
+        fromWidth: typeof s.fromWidth === "number" && s.fromWidth >= 0.2 && s.fromWidth <= 0.84 ? s.fromWidth : 0.5 }));
   }
   // Which occasion backgrounds exist, so new artwork shows up without a code change.
   app.get("/api/themes", (_req, res) => {
@@ -292,7 +377,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
         if (match) (backgrounds[match[1]] ??= []).push(match[2]);
       }
     } catch { /* no artwork folder yet */ }
-    res.json({ backgrounds, cardStyles: cardStyles(), greetingCards: greetingCards() });
+    res.json({ backgrounds, cardStyles: cardStyles(), greetingCards: greetingCards(), frames: cardFrames(), stickers: cardStickers() });
   });
 
   // ---- live progress -----------------------------------------------------
@@ -359,7 +444,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       WHERE s.recipient_id = ? AND s.user_id = ? AND g.saved = 1
         AND g.id = (SELECT MAX(id) FROM greeting_messages WHERE session_id = g.session_id AND saved = 1)
       ORDER BY g.id DESC`).all(recipientId, userId)
-      .map(g => ({ id: g.id, sessionId: g.session_id, occasion: g.occasion, card: g.card_key || cardKeyFor(g.occasion, g.style), text: g.body, from: g.sign_off, date: g.created_at }));
+      .map(g => ({ id: g.id, sessionId: g.session_id, occasion: g.occasion, card: g.card_key || cardKeyFor(g.occasion, g.style), frame: g.frame ?? null, sticker: g.sticker ?? null, text: g.body, from: g.sign_off, date: g.created_at }));
   }
   function recipientView(row, userId) {
     if (!row) return null;
@@ -416,10 +501,10 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     if (!row) return null;
     // Sent (step 19): the card was sent and is unchanged since (sentAt), or it was sent and then changed (sentBefore).
     const sent = db.prepare("SELECT * FROM greeting_messages WHERE session_id = ? AND sent_at IS NOT NULL ORDER BY id DESC LIMIT 1").get(sessionId);
-    const same = sent && (sent.id === row.id || (sent.body === row.body && (sent.card_key ?? "") === (row.card_key ?? "") && (sent.sign_off ?? "") === (row.sign_off ?? "")));
+    const same = sent && (sent.id === row.id || (sent.body === row.body && (sent.card_key ?? "") === (row.card_key ?? "") && (sent.frame ?? "") === (row.frame ?? "") && (sent.sticker ?? "") === (row.sticker ?? "") && (sent.sign_off ?? "") === (row.sign_off ?? "")));
     // Messages saved before cards had keys get the occasion's card in the style they were saved with.
     return { id: row.id, occasion: row.occasion, art: artKey(row.occasion), style: row.style, text: row.body, itemId: row.item_id,
-      card: row.card_key || cardKeyFor(row.occasion, row.style), from: row.sign_off, sentAt: same ? sent.sent_at : null, sentBefore: Boolean(sent) && !same };
+      card: row.card_key || cardKeyFor(row.occasion, row.style), frame: row.frame ?? null, sticker: row.sticker ?? null, from: row.sign_off, sentAt: same ? sent.sent_at : null, sentBefore: Boolean(sent) && !same };
   };
   function sessionView(session) {
     const recipient = session.recipientId ? db.prepare("SELECT * FROM recipients WHERE id = ?").get(session.recipientId) : null;
@@ -436,8 +521,11 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       timing: deliveryPlan(answers),
       recipient: recipientView(recipient, session.userId), recommendations: clientRec(latestRecommendation(session.id), session.answers), versions, thread,
       greeting: latestGreeting(session.id),
+      // The gift box (step 26): what is in it, its total against the budget, whether that is what was saved, and the
+      // demo checkout.
+      box: boxView(session),
       choice: chosen.length ? { itemIds: chosen.map(c => c.item_id), bundle: chosen.length > 1,
-        title: chosen.length > 1 ? `${chosen.length} gifts: ${chosen.map(c => c.title.slice(0, 32)).join(", ")}` : chosen[0].title,
+        title: chosenTitle(chosen.map(c => c.title)), checkedOutAt: boxRow(session.id).checked_out_at ?? null,
         // Each chosen gift as it was saved, for the gift box's list (step 21) when the picks no longer show it.
         items: chosen.map(c => ({ itemId: c.item_id, title: c.title, price: c.price ?? null, image: c.image ?? null })) } : null,
       feedback, usage: session.usage, running: runState(session.id).active, createdAt: session.createdAt, ownContent: ownContent(session.id)
@@ -463,8 +551,26 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     return Array.isArray(content) ? [{ type: "text", text: note }, ...content] : `${note}\n\n${content}`;
   }
 
+  // ---- the public demo's daily caps (step 12) -----------------------------------
+  const utcDay = () => new Date().toISOString().slice(0, 10);
+  const claudeSpentToday = () => db.prepare("SELECT usd FROM site_spend WHERE day = ?").get(utcDay())?.usd ?? 0;
+  /** The Claude client, unless the public demo has spent today's allowance (then the rules answer, and the chat says so). */
+  const liveClient = () => (publicMode && client && claudeSpentToday() >= caps.claudeUsdPerDay ? null : client);
+  const messagesToday = userId => db.prepare("SELECT COUNT(*) AS n FROM message_log WHERE user_id = ? AND day = ?").get(userId, utcDay()).n;
+  /** A message to a live chat counts against the account's daily allowance; true when it may go ahead. */
+  function takeMessage(req, res) {
+    if (!publicMode) return true;
+    if (messagesToday(req.user.id) >= caps.messagesPerAccountPerDay) {
+      res.status(429).json({ code: "DAILY_LIMIT", message: "I'm sorry, you've reached today's message limit for this demo. Please come back tomorrow and we'll carry on." });
+      return false;
+    }
+    db.prepare("INSERT INTO message_log (user_id, day) VALUES (?, ?)").run(req.user.id, utcDay());
+    return true;
+  }
+  const BUDGET_NOTE = "I'm sorry, the assistant has reached today's limit for this demo, so these picks come from our simpler search. Please try again tomorrow for a fuller one.";
+
   /** Run the agent (or the fallback) for one turn and stream progress to the page. */
-  async function executeRun(session, { kind, userContent, displayText }) {
+  async function executeRun(session, { kind, userContent, displayText, surprise = false }) {
     const state = runState(session.id);
     state.active = true; state.events = [];
     const started = Date.now();
@@ -479,11 +585,14 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       emit({ type: "partial", recommendations: clientRec({ ...partial, delivery: deliveryNote(ctx.plan(), ctx.store), source: "agent", version: null,
         open: type === "Individual gift" ? "single" : type === "Curated bundle" ? "bundle" : null }, session.answers) });
     };
-    let result = null, note = null;
+    let result = null, note = null, noteUi = null, agentRan = false, rescuedSet = false;
     emit({ type: "start" });
     await findStore(ctx);
     try {
-      if (!client) throw new AgentUnavailable("no_credential");
+      // "Surprise me" (step 25) goes straight to the safety net; the agent is not asked.
+      if (surprise) throw new AgentUnavailable("surprise");
+      const agent = liveClient();
+      if (!agent) throw new AgentUnavailable(client ? "daily_budget" : "no_credential");
       if (kind !== "first") userContent = withScreenState(session.id, userContent);
       // A chat's first run: the first round of searches is done by code before the model is asked (step 22).
       let preSearched = false;
@@ -494,7 +603,8 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
         preSearched = Boolean(block);
         timing.preSearchMs = Date.now() - before;
       }
-      result = await runAgent({ ctx, client, model: settings.model, effort: kind === "first" ? settings.firstEffort ?? settings.effort : settings.effort, userContent, displayText,
+      agentRan = true;
+      result = await runAgent({ ctx, client: agent, model: settings.model, effort: kind === "first" ? settings.firstEffort ?? settings.effort : settings.effort, userContent, displayText,
         stopAfterPresent: kind === "first", timeoutMs: (kind === "first" ? settings.limits.runSeconds : 60) * 1000,
         stream: kind === "first", onPartial: kind === "first" ? onPartial : null, timing, preSearched });
       if (kind === "first" && !result.presented) throw new AgentUnavailable("no_result");
@@ -502,26 +612,44 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     } catch (error) {
       const reason = error instanceof AgentUnavailable ? error.reason : "error";
       if (!(error instanceof AgentUnavailable)) console.error("run failed:", error);
-      else if (reason !== "no_credential") console.warn(`agent unavailable (${error.message})`);
-      // With no agent the turn was never stored; keep it so the conversation is complete if a key is added later.
-      if (!client) db.prepare("INSERT INTO messages (session_id, role, content_json, display_text) VALUES (?, 'user', ?, ?)").run(session.id, json(userContent), displayText);
+      else if (!["no_credential", "surprise"].includes(reason)) console.warn(`agent unavailable (${error.message})`);
+      // When the agent never ran the turn was never stored; keep it so the conversation is complete (and the shopper's
+      // tap or words show in the chat).
+      if (!agentRan) db.prepare("INSERT INTO messages (session_id, role, content_json, display_text) VALUES (?, 'user', ?, ?)").run(session.id, json(userContent), displayText);
       if (kind === "first" || !latestRecommendation(session.id)) {
         emit({ type: "fallback", reason });
         try {
           // Picks already on the page stay; the rules fill the rest (step 22).
-          const presented = ctx.result.presented ?? await rulesSelection(ctx, { keep: ctx.partials?.count ? ctx.partials.payload : null });
+          let presented = ctx.result.presented ?? (surprise ? null : await rulesSelection(ctx, { keep: ctx.partials?.count ? ctx.partials.payload : null }));
+          let rescued = null;
+          if (!presented) {
+            // Step 25: nothing found. Widen and say so; or say where it got stuck, with ways on; or the safety net.
+            rescued = await rescueSelection(ctx, { questionnaire, research, trends: trendTable, day: shoppingDay(session.answers), surprise });
+            presented = rescued.presented;
+            note = rescued.note; noteUi = rescued.ui; rescuedSet = Boolean(presented);
+          }
           if (presented) { result = { ...ctx.result, presented }; db.prepare("UPDATE gift_sessions SET source = COALESCE(source, 'rules') WHERE id = ?").run(session.id); }
-          else note = "We could not find matching gifts. Try a higher budget or different interests.";
-        } catch (inner) { console.error("fallback failed:", inner); note = "Walmart search is unavailable right now. Please try again."; }
+          if (presented && !rescued && reason === "daily_budget") note = BUDGET_NOTE;
+        } catch (inner) {
+          console.error("fallback failed:", inner);
+          note = RESCUE_LINES.walmart; noteUi = { kind: "stuck", reason: "walmart", buttons: [{ label: "Try again", action: "retry" }] };
+        }
       } else {
-        note = reason === "no_credential"
-          ? "The assistant is offline, so I can't make that change. Connect a Claude API key to chat about these picks."
-          : "Sorry, I couldn't finish that just now. Your current picks are unchanged; please try again.";
+        note = reason === "daily_budget" ? "I'm sorry, the assistant has reached today's limit for this demo, so I can't make that change today. Your picks are just as they were, and you can try again tomorrow."
+          : reason === "no_credential"
+          ? "I'm sorry, the assistant is offline right now, so I can't make that change. Your picks are just as they were, and connecting a Claude API key brings the chat back."
+          : "I'm sorry, I couldn't finish that just now. Your picks are just as they were, so please try once more.";
         result = { ...ctx.result };
       }
-      if (note) db.prepare("INSERT INTO messages (session_id, role, content_json, display_text) VALUES (?, 'assistant', ?, ?)").run(session.id, json([{ type: "text", text: note }]), note);
+      // A widened set's line (step 25) introduces the set, so it goes above it: the set's marker moves below the line.
+      const marker = note && rescuedSet ? db.prepare("SELECT id, ui_json FROM messages WHERE session_id = ? AND phase = 'ui' AND ui_json LIKE '%\"kind\":\"results\"%' ORDER BY id DESC LIMIT 1").get(session.id) : null;
+      if (marker) db.prepare("DELETE FROM messages WHERE id = ?").run(marker.id);
+      if (note) db.prepare("INSERT INTO messages (session_id, role, content_json, display_text, ui_json) VALUES (?, 'assistant', ?, ?, ?)")
+        .run(session.id, json([{ type: "text", text: note }]), note, noteUi ? json(noteUi) : null);
+      if (marker) db.prepare("INSERT INTO messages (session_id, role, content_json, phase, ui_json) VALUES (?, 'assistant', '\"\"', 'ui', ?)").run(session.id, marker.ui_json);
     }
-    db.prepare("UPDATE gift_sessions SET status = ?, updated_at = datetime('now') WHERE id = ?").run(latestRecommendation(session.id) ? "ready" : "error", session.id);
+    // An empty search never leaves the chat in "error" (step 25): the shopper can tap a way on, or just type.
+    db.prepare("UPDATE gift_sessions SET status = 'ready', updated_at = datetime('now') WHERE id = ?").run(session.id);
     state.active = false;
     timing.totalMs = Date.now() - started;
     if (client) recordTiming(db, session.id, timing);
@@ -529,15 +657,15 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       card: (result?.cardChanges ?? []).length > 0, message: Boolean(result?.message) } });
     // The reserve's reasons, written after the picks are on the page; nothing waits for it and a failure changes nothing.
     const presentedVersion = result?.presented?.version;
-    if (client && kind === "first" && presentedVersion && result.presented.source === "agent") {
+    if (liveClient() && kind === "first" && presentedVersion && result.presented.source === "agent") {
       reasonsPending.add(session.id);
-      fillReserveReasons({ db, session, version: presentedVersion, client, model: settings.model })
+      fillReserveReasons({ db, session, version: presentedVersion, client: liveClient(), model: settings.model })
         .catch(error => console.warn("reserve reasons skipped:", error.message))
         .finally(() => reasonsPending.delete(session.id));
     }
   }
   const reasonsPending = new Set();  // chats whose reserve reasons are being written (tests wait on it)
-  const startRun = (session, options) => { executeRun(session, options).catch(error => { console.error(error); runState(session.id).active = false; emitTo(session.id, { type: "done", reply: "Something went wrong." }); }); };
+  const startRun = (session, options) => { executeRun(session, options).catch(error => { console.error(error); runState(session.id).active = false; emitTo(session.id, { type: "done", reply: "I'm sorry, something went wrong on our side. Please try again." }); }); };
 
   // ---- recipients and cards ----------------------------------------------
   app.get("/api/recipients", requireUser, (req, res) => {
@@ -557,7 +685,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   app.patch("/api/recipients/:id", requireUser, (req, res) => {
     const row = ownRecipient(req, res); if (!row) return;
     const key = String(req.body?.cardStyle ?? "");
-    if (!cardStyles().some(s => s.key === key)) return res.status(400).json({ code: "INVALID_CARD_STYLE", message: "That card style isn't available." });
+    if (!cardStyles().some(s => s.key === key)) return res.status(400).json({ code: "INVALID_CARD_STYLE", message: "I'm sorry, that card style isn't available. Please pick another one." });
     db.prepare("UPDATE recipients SET card_style = ? WHERE id = ?").run(key, row.id);
     res.json({ recipient: recipientView(db.prepare("SELECT * FROM recipients WHERE id = ?").get(row.id), req.user.id) });
   });
@@ -578,7 +706,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     const textValue = String(req.body?.text ?? "").trim().slice(0, 600);
     const last = db.prepare("SELECT id FROM gift_sessions WHERE recipient_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1").get(row.id, req.user.id);
     if (!textValue || !last) return res.status(400).json({ code: "EMPTY" });
-    if (!client) return res.status(503).json({ code: "AGENT_OFFLINE", message: "The assistant is offline. Edit the entries by hand below." });
+    if (!client) return res.status(503).json({ code: "AGENT_OFFLINE", message: "I'm sorry, the assistant is offline right now. You can edit the entries by hand below." });
     const session = loadSession(last.id, req.user.id);
     if (busy(session, res)) return;
     startRun(session, { kind: "chat", displayText: `Card change: ${textValue}`,
@@ -602,7 +730,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     await forgetMail(req.user.id);  // the Gmail connection is revoked at Google and deleted here (step 23)
     db.prepare("UPDATE mail_log SET user_id = NULL, session_id = NULL WHERE user_id = ?").run(req.user.id);
     db.prepare("DELETE FROM users WHERE id = ?").run(req.user.id);
-    res.setHeader("set-cookie", "gc=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0");
+    res.setHeader("set-cookie", `gc=; ${cookieFlags(req, 0)}`);
     res.json({ ok: true });
   });
 
@@ -890,28 +1018,48 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       const formAnswers = req.body?.answers && typeof req.body.answers === "object" ? req.body.answers : null;
       if (!textValue && !formAnswers) return res.status(400).json({ code: "EMPTY" });
       if (intakeBusy.has(s.id)) return res.status(409).json({ code: "BUSY", message: "Still working on the last message." });
+      if (!takeMessage(req, res)) return;  // the public demo's daily allowance per account (step 12)
       intakeBusy.add(s.id);
       try {
         if (typeof req.body?.freshMode === "boolean") db.prepare("UPDATE gift_sessions SET fresh_mode = ? WHERE id = ?").run(req.body.freshMode ? 1 : 0, s.id);
         const known = s.recipientId ? db.prepare("SELECT name FROM recipients WHERE id = ?").get(s.recipientId)?.name : null;
-        const result = await intakeTurn({ db, session: s, questionnaire, client, model: settings.model, text: textValue, formAnswers, userName: req.user.name, knownNames: [known] });
+        const result = await intakeTurn({ db, session: s, questionnaire, client: liveClient(), model: settings.model, text: textValue, formAnswers, userName: req.user.name, knownNames: [known] });
         if (result.usage) { const used = { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, calls: 0 }; addUsage(used, result.usage); recordUsage(db, s.id, used, settings.model); }
         if (result.complete) beginSearch(s.id, req.user.id);
         return res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
       } catch (error) {
         console.error("intake failed:", error);
-        return res.status(500).json({ code: "INTAKE_FAILED", message: "Sorry, that didn't go through. Please try again." });
+        return res.status(500).json({ code: "INTAKE_FAILED", message: "I'm sorry, that didn't go through on our side. Please try again." });
       } finally { intakeBusy.delete(s.id); }
     }
     const image = req.body?.image;
     const hasImage = image && ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(image.mediaType) && typeof image.data === "string" && image.data.length < 5_500_000;
     if (!textValue && !hasImage) return res.status(400).json({ code: "EMPTY" });
+    if (!takeMessage(req, res)) return;
     const content = hasImage
       ? [{ type: "image", source: { type: "base64", media_type: image.mediaType, data: image.data } },
          { type: "text", text: textValue || "Here is a photo of something they would like. Please find this or the closest thing at Walmart." }]
       : textValue;
     startRun(s, { kind: "chat", userContent: content, displayText: hasImage ? `${textValue || "Find something like this"} [photo]` : textValue });
     res.status(202).json({ ok: true });
+  });
+
+  /**
+   * A button under a "nothing found" line (step 25): raise the budget, try a related interest, stop avoiding something,
+   * surprise me, or try again. The brief changes accordingly, the tap shows as the shopper's own line, and the search runs
+   * again.
+   */
+  app.post("/api/sessions/:id/adjust", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s || busy(s, res)) return;
+    if (s.status === "intake") return res.status(400).json({ code: "NOT_READY" });
+    const { _intake, _prepared, ...answers } = s.answers;
+    const change = applyAdjustment(answers, questionnaire, { action: String(req.body?.action ?? ""), value: req.body?.value });
+    if (change.error) return res.status(400).json({ code: "INVALID_ADJUST", message: `I'm sorry, ${change.error.charAt(0).toLowerCase()}${change.error.slice(1)}` });
+    if (!takeMessage(req, res)) return;
+    db.prepare("UPDATE gift_sessions SET brief_json = ?, updated_at = datetime('now') WHERE id = ?").run(json({ ...s.answers, ...change.answers, ...(change.answers.exclusions == null ? { exclusions: undefined } : {}) }), s.id);
+    const fresh = loadSession(s.id, req.user.id);
+    startRun(fresh, { kind: "first", userContent: buildFirstMessage(db, fresh, research), displayText: change.label, surprise: req.body?.action === "surprise" });
+    res.status(202).json({ ok: true, label: change.label });
   });
 
   app.post("/api/sessions/:id/feedback", requireUser, (req, res) => {
@@ -943,6 +1091,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       similar: `[card button] More like this: item ${itemId} ("${name}"${product.categoryId ? `, category_id ${product.categoryId}` : ""}). Show similar options.`,
       owns: `[card button] They already have this: item ${itemId} ("${name}"). Replace it, and add it to the owned list on the preference card if this recipient has one.`
     };
+    if (!takeMessage(req, res)) return;
     const labels = { not_fit: `Not a fit: ${name}`, similar: `More like: ${name}`, owns: `They already have: ${name}` };
     startRun(s, { kind: "chat", userContent: messages[signal], displayText: labels[signal] });
     res.status(202).json({ ok: true });
@@ -965,39 +1114,127 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       res.json({ refreshed: true, recommendations: clientRec(next, s.answers) });
     } catch (error) {
       console.error("refresh failed:", error);
-      res.status(500).json({ code: "REFRESH_FAILED", message: "Sorry, that refresh didn't work. Please try again." });
+      res.status(500).json({ code: "REFRESH_FAILED", message: "I'm sorry, that refresh didn't work on our side. Please try again." });
     }
   });
 
-  app.post("/api/sessions/:id/choose", requireUser, (req, res) => {
-    const s = ownSession(req, res); if (!s) return;
-    let products = [], label = "";
+  // ---- the gift box (step 26) ------------------------------------------------
+  // Gifts go into the box several at a time and can be taken out again; nothing is recorded until Save. Check out is a
+  // demonstration: it saves if needed and marks the chat, and no order is placed.
+  const CHECKOUT_NOTE = "Demo checkout: no order is placed and nothing is charged.";
+  const boxRow = id => db.prepare("SELECT box_json, checked_out_at FROM gift_sessions WHERE id = ?").get(id) ?? {};
+  /** The box's entries: what was added, or (a chat from before the box, or after the old Choose) the saved choice. */
+  function boxEntries(sessionId) {
+    const stored = parse(boxRow(sessionId).box_json, null);
+    if (Array.isArray(stored)) return stored;
+    return db.prepare("SELECT item_id FROM gifts WHERE session_id = ? ORDER BY id").all(sessionId).map(g => ({ itemId: g.item_id, bundle: null }));
+  }
+  const writeBox = (sessionId, entries) => db.prepare("UPDATE gift_sessions SET box_json = ?, updated_at = datetime('now') WHERE id = ?").run(json(entries), sessionId);
+  const sessionProduct = (sessionId, itemId) => { const row = db.prepare("SELECT product_json FROM session_products WHERE session_id = ? AND item_id = ?").get(sessionId, String(itemId)); return row ? JSON.parse(row.product_json) : null; };
+  /** "A", "A and B", "A, B and C", "A, B and 2 more". */
+  const chosenTitle = names => names.length <= 1 ? names[0] ?? "" : names.length === 2 ? `${names[0]} and ${names[1]}`
+    : names.length === 3 ? `${names[0]}, ${names[1]} and ${names[2]}` : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  function boxView(session) {
+    const entries = boxEntries(session.id), row = boxRow(session.id);
+    const savedRows = db.prepare("SELECT item_id, title, price, image FROM gifts WHERE session_id = ? ORDER BY id").all(session.id);
+    const items = entries.map(e => {
+      const p = sessionProduct(session.id, e.itemId), g = savedRows.find(r => r.item_id === String(e.itemId));
+      return { itemId: String(e.itemId), title: p ? shortName(p.name) : g?.title ?? "A gift", price: p?.price ?? g?.price ?? null, image: p?.thumbnail || p?.image || g?.image || null, bundle: e.bundle ?? null };
+    });
+    const total = Math.round(items.reduce((sum, i) => sum + (Number(i.price) || 0), 0) * 100) / 100;
+    const ids = list => [...list].map(String).sort().join(",");
+    const saved = items.length > 0 && ids(items.map(i => i.itemId)) === ids(savedRows.map(r => r.item_id));
+    return { items, total, budget: Number(session.answers.budget) || null, saved, checkedOutAt: row.checked_out_at ?? null, note: CHECKOUT_NOTE };
+  }
+  const boxFixed = (s, res) => {
+    if (!boxRow(s.id).checked_out_at) return false;
+    res.status(409).json({ code: "CHECKED_OUT", message: "I'm sorry, this box is checked out, so its gifts can't change now." });
+    return true;
+  };
+
+  app.post("/api/sessions/:id/box", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s || boxFixed(s, res)) return;
+    const entries = boxEntries(s.id), has = id => entries.some(e => String(e.itemId) === String(id));
     if (req.body?.bundleIndex != null) {
       const bundle = latestRecommendation(s.id)?.bundles?.[Number(req.body.bundleIndex)];
       if (!bundle) return res.status(400).json({ code: "INVALID_BUNDLE" });
-      products = bundle.items; label = `the bundle "${bundle.title}" (${bundle.items.map(p => `item ${p.id}`).join(", ")})`;
+      for (const p of bundle.items) if (!has(p.id)) entries.push({ itemId: String(p.id), bundle: bundle.title });
     } else {
-      const row = db.prepare("SELECT product_json FROM session_products WHERE session_id = ? AND item_id = ?").get(s.id, String(req.body?.itemId ?? ""));
-      if (!row) return res.status(400).json({ code: "INVALID_ITEM" });
-      products = [JSON.parse(row.product_json)]; label = `item ${products[0].id} ("${shortName(products[0].name)}")`;
+      const product = sessionProduct(s.id, req.body?.itemId ?? "");
+      if (!product) return res.status(400).json({ code: "INVALID_ITEM" });
+      if (!has(product.id)) entries.push({ itemId: String(product.id), bundle: null });
     }
+    writeBox(s.id, entries);
+    res.json({ box: boxView(s) });
+  });
+  app.delete("/api/sessions/:id/box/:itemId", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s || boxFixed(s, res)) return;
+    writeBox(s.id, boxEntries(s.id).filter(e => String(e.itemId) !== String(req.params.itemId)));
+    res.json({ box: boxView(s) });
+  });
+  app.post("/api/sessions/:id/box/save", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s || boxFixed(s, res)) return;
+    if (!saveBox(req, s)) return res.status(400).json({ code: "BOX_EMPTY", message: "I'm sorry, the box is empty, so there's nothing to save yet. Add a gift to begin." });
+    res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
+  });
+  app.post("/api/sessions/:id/checkout", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s) return;
+    if (!boxRow(s.id).checked_out_at) {
+      const box = boxView(s);
+      if (!box.items.length) return res.status(400).json({ code: "BOX_EMPTY", message: "I'm sorry, the box is empty, so there's nothing to check out yet. Add a gift to begin." });
+      if (!box.saved) saveBox(req, s);
+      db.prepare("UPDATE gift_sessions SET checked_out_at = datetime('now'), updated_at = datetime('now') WHERE id = ?").run(s.id);
+    }
+    res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
+  });
+
+  // The older Choose (one gift or one bundle at once) still works: it fills the box with that choice and saves it.
+  app.post("/api/sessions/:id/choose", requireUser, (req, res) => {
+    const s = ownSession(req, res); if (!s || boxFixed(s, res)) return;
+    let entries;
+    if (req.body?.bundleIndex != null) {
+      const bundle = latestRecommendation(s.id)?.bundles?.[Number(req.body.bundleIndex)];
+      if (!bundle) return res.status(400).json({ code: "INVALID_BUNDLE" });
+      entries = bundle.items.map(p => ({ itemId: String(p.id), bundle: bundle.title }));
+    } else {
+      const product = sessionProduct(s.id, req.body?.itemId ?? "");
+      if (!product) return res.status(400).json({ code: "INVALID_ITEM" });
+      entries = [{ itemId: String(product.id), bundle: null }];
+    }
+    writeBox(s.id, entries);
+    saveBox(req, s);
+    res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
+  });
+
+  /**
+   * Save what is in the box, as choosing did for one gift: gift history (the calendar marker is the day of Save),
+   * "Already has" and the draft of the recipient's card, and one card message that fits all the gifts. A second Save
+   * replaces the first. Returns false when the box is empty.
+   */
+  function saveBox(req, s) {
+    const entries = boxEntries(s.id);
+    const products = entries.map(e => sessionProduct(s.id, e.itemId)).filter(Boolean);
+    if (!products.length) return false;
+    writeBox(s.id, products.map(p => entries.find(e => String(e.itemId) === String(p.id))));
     recordChoice(req.user, s, products);
+    const bundleTitles = [...new Set(entries.map(e => e.bundle).filter(Boolean))];
+    const label = products.length === 1 ? `item ${products[0].id} ("${shortName(products[0].name)}")`
+      : `${products.length} gifts together${bundleTitles.length === 1 && entries.every(e => e.bundle === bundleTitles[0]) ? ` (the bundle "${bundleTitles[0]}")` : ""}: ${products.map(p => `item ${p.id} ("${shortName(p.name)}")`).join(", ")}`;
     const prepared = s.answers._prepared?.greeting;
-    // A story choosing its own gift at the end plays from its data: no Claude.
+    // A story saving its own gift at the end plays from its data: no Claude.
     const scripted = Boolean(req.body?.scripted && s.answers.story_id);
     if (prepared) {
       const style = req.body?.style === "minimal" ? "minimal" : "warm", occasion = String(s.answers.occasion ?? "Just because");
       db.prepare("INSERT INTO greeting_messages (session_id, occasion, style, body, item_id, card_key) VALUES (?, ?, ?, ?, ?, ?)")
         .run(s.id, occasion, style, prepared, products[0].id, cardKeyFor(occasion, style));
     }
-    if (s.recipientId != null) {
-      if (client && !scripted && !runState(s.id).active) {
-        startRun(s, { kind: "chat", displayText: products.length > 1 ? `Chose a bundle of ${products.length} gifts` : `Chose: ${shortName(products[0].name)}`,
-          userContent: `[card button] The shopper chose ${label} as the gift. Add what you learned about the recipient in this conversation to their preference card with update_preference_card (target "recipient"), marking your own conclusions as inferred. Skip anything already on the card. ${prepared ? "The card message is already written, so do not write one." : `Then write a short, warm gift message to go with it using present_message (style "${req.body?.style === "minimal" ? "minimal" : "warm"}").`} Do not present new recommendations. Reply with one short, glad sentence.` });
-      }
+    if (s.recipientId != null && client && !scripted && !runState(s.id).active) {
+      const several = products.length > 1;
+      startRun(s, { kind: "chat", displayText: several ? `Chose ${products.length} gifts` : `Chose: ${shortName(products[0].name)}`,
+        userContent: `[card button] The shopper chose ${label} as the gift${several ? "s" : ""}. Add what you learned about the recipient in this conversation to their preference card with update_preference_card (target "recipient"), marking your own conclusions as inferred. Skip anything already on the card. The gift${several ? "s" : ""} just chosen ${several ? "are" : "is"} already listed on the card as given by the shopper; that is intended, so do not add, change or mention it. ${prepared ? "The card message is already written, so do not write one." : `Then write a short, warm gift message to go with ${several ? "all of these gifts together (one message that fits the chosen gifts, without listing each one and without naming things that were not chosen)" : "it"} using present_message (style "${req.body?.style === "minimal" ? "minimal" : "warm"}").`} Do not present new recommendations. Reply with one short, glad sentence.` });
     }
-    res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
-  });
+    return true;
+  }
 
   /** The chosen gift goes on the recipient's history (in place of an earlier choice in this chat) and drafts their card. */
   function recordChoice(user, s, products) {
@@ -1029,14 +1266,18 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   app.post("/api/sessions/:id/greeting", requireUser, (req, res) => {
     const s = ownSession(req, res); if (!s) return;
     const body = String(req.body?.text ?? "").trim().slice(0, 700);
-    if (!body) return res.status(400).json({ code: "EMPTY" });
+    if (!body) return res.status(400).json({ code: "EMPTY", message: "I'm sorry, I couldn't save a card without words. Write a line or two, then save again." });
     const style = req.body?.style === "minimal" ? "minimal" : "warm", occasion = String(req.body?.occasion || s.answers.occasion);
     // Only a card from the list; anything else falls back to the occasion's card. An empty From line means none.
     const card = greetingCards().some(c => c.key === req.body?.cardKey) ? req.body.cardKey : cardKeyFor(occasion, style);
     const from = typeof req.body?.from === "string" ? req.body.from.replace(/\s+/g, " ").trim().slice(0, 60) : null;
+    // A border from the list (step 28); anything else (or none) is saved as none.
+    const frame = cardFrames().some(f => f.key === req.body?.frame) ? req.body.frame : null;
+    // A sticker set from the list (step 29); anything else (or none) is saved as none.
+    const sticker = cardStickers().some(st => st.key === req.body?.sticker) ? req.body.sticker : null;
     // The shopper pressed Save: this one is saved, and shows on the recipient's preference card.
-    db.prepare("INSERT INTO greeting_messages (session_id, occasion, style, body, item_id, card_key, sign_off, saved) VALUES (?, ?, ?, ?, ?, ?, ?, 1)")
-      .run(s.id, occasion, style, body, req.body?.itemId ? String(req.body.itemId) : null, card, from);
+    db.prepare("INSERT INTO greeting_messages (session_id, occasion, style, body, item_id, card_key, sign_off, saved, frame, sticker) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)")
+      .run(s.id, occasion, style, body, req.body?.itemId ? String(req.body.itemId) : null, card, from, frame, sticker);
     if (req.body?.rememberStyle) addEntry(db, { userId: req.user.id, recipientId: null, section: "message_sample", value: body, source: "shopper_said" });
     res.json({ greeting: latestGreeting(s.id) });
   });
@@ -1059,7 +1300,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   app.post("/api/sessions/:id/sent", requireUser, (req, res) => {
     const s = ownSession(req, res); if (!s) return;
     const saved = savedCardRow(s.id);
-    if (!saved) return res.status(400).json({ code: "NOT_SAVED", message: "Save the card first." });
+    if (!saved) return res.status(400).json({ code: "NOT_SAVED", message: "I'm sorry, the card needs saving before it can be sent. Press Save, then Send." });
     markSent(s, saved.id);
     res.json({ session: sessionView(loadSession(s.id, req.user.id)) });
   });
@@ -1070,11 +1311,26 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
   const redirectUri = () => `${mail.publicUrl}/api/mail/google/callback`;
   const accessTokens = new Map();  // userId -> { token, expires }: in memory only
   const mailAccount = userId => db.prepare("SELECT user_id, email, refresh_token_enc FROM mail_accounts WHERE user_id = ?").get(userId) ?? null;
-  const sentToday = userId => db.prepare(`SELECT COUNT(*) AS n FROM mail_log WHERE day = ?${userId != null ? " AND user_id = ?" : ""}`).get(...[today(), ...(userId != null ? [userId] : [])]).n;
+  // Cards sent today, by one account or the whole site, through the shopper's own mailbox ('own', and rows from before
+  // step 27) or the prototype's ('default'). Each kind has its own limits.
+  const sentToday = (userId, sender = "own") => db.prepare(`SELECT COUNT(*) AS n FROM mail_log WHERE day = ? AND ${sender === "default" ? "sender = 'default'" : "(sender IS NULL OR sender = 'own')"}${userId != null ? " AND user_id = ?" : ""}`)
+    .get(...[today(), ...(userId != null ? [userId] : [])]).n;
+  /**
+   * The prototype's own mailbox (step 27), or null: its address and sealed refresh token, from MAIL_DEFAULT_TOKEN or, when
+   * only MAIL_DEFAULT_EMAIL is set, from the local database's connected account with that address.
+   */
+  const defaultSender = () => {
+    if (!mail.available || !mail.defaultEmail) return null;
+    const sealed = mail.defaultToken ?? db.prepare("SELECT refresh_token_enc FROM mail_accounts WHERE lower(email) = ? ORDER BY connected_at DESC LIMIT 1").get(mail.defaultEmail)?.refresh_token_enc;
+    return sealed ? { email: mail.defaultEmail, refresh_token_enc: sealed } : null;
+  };
   const mailStatus = userId => {
-    const account = mail.available ? mailAccount(userId) : null;
+    const account = mail.available ? mailAccount(userId) : null, fallback = account ? null : defaultSender();
+    const left = !mail.available ? 0 : account || !fallback ? Math.min(mail.perAccount - sentToday(userId), mail.total - sentToday(null))
+      : Math.min(mail.defaultPerUser - sentToday(userId, "default"), mail.defaultTotal - sentToday(null, "default"));
     return { available: mail.available, connected: Boolean(account), email: account?.email ?? null,
-      leftToday: mail.available ? Math.max(0, Math.min(mail.perAccount - sentToday(userId), mail.total - sentToday(null))) : 0 };
+      // Step 27: when the shopper has not connected their own, cards go from this address.
+      ...(fallback ? { defaultEmail: fallback.email } : {}), leftToday: Math.max(0, left) };
   };
   async function forgetMail(userId) {
     const account = mailAccount(userId);
@@ -1091,13 +1347,13 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     if (!mail.available) return res.status(404).json({ code: "MAIL_OFF" });
     const state = crypto.randomBytes(24).toString("base64url"), back = safeReturn(req.query.return);
     const value = `${req.user.id}~${state}~${Buffer.from(back).toString("base64url")}`;
-    res.setHeader("set-cookie", `gc_oauth=${value}.${oauthMac(value)}; Path=/api/mail/google; HttpOnly; SameSite=Lax; Max-Age=600`);
+    res.setHeader("set-cookie", `gc_oauth=${value}.${oauthMac(value)}; ${cookieFlags(req, 600, "/api/mail/google")}`);
     res.redirect(302, google.authUrl({ clientId: mail.clientId, redirectUri: redirectUri(), state }));
   });
   app.get("/api/mail/google/callback", requireUser, async (req, res) => {
     const raw = (req.headers.cookie || "").split(";").map(s => s.trim()).find(s => s.startsWith("gc_oauth="))?.slice(9) ?? "";
     const dot = raw.lastIndexOf("."), value = raw.slice(0, dot), mac = raw.slice(dot + 1);
-    res.setHeader("set-cookie", "gc_oauth=; Path=/api/mail/google; HttpOnly; SameSite=Lax; Max-Age=0");
+    res.setHeader("set-cookie", `gc_oauth=; ${cookieFlags(req, 0, "/api/mail/google")}`);
     const [userId, state, backB64] = value.split("~");
     const back = backB64 ? Buffer.from(backB64, "base64url").toString("utf8") : "#/me";
     const expected = dot > 0 && mac.length === oauthMac(value).length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(oauthMac(value)));
@@ -1126,12 +1382,12 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     res.json({ mail: mailStatus(req.user.id) });
   });
 
-  /** An access token for this account: from memory, or a fresh one from the stored refresh token. */
-  async function accessToken(userId, account, { renew = false } = {}) {
-    const held = accessTokens.get(userId);
+  /** An access token for this account (a user id, or "default" for the prototype's mailbox): from memory, or fresh. */
+  async function accessToken(key, account, { renew = false } = {}) {
+    const held = accessTokens.get(key);
     if (held && !renew && held.expires > Date.now()) return held.token;
     const got = await google.refresh({ clientId: mail.clientId, clientSecret: mail.clientSecret, refreshToken: unseal(mail.key, account.refresh_token_enc) });
-    accessTokens.set(userId, { token: got.accessToken, expires: Date.now() + (got.expiresIn - 60) * 1000 });
+    accessTokens.set(key, { token: got.accessToken, expires: Date.now() + (got.expiresIn - 60) * 1000 });
     return got.accessToken;
   }
 
@@ -1163,23 +1419,35 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
     if (!saved) return fail("NOT_SAVED", 400);
     if (isExampleAddress(address)) return { status: 200, body: { ok: true, example: true } };  // nobody is there: never sent
     if (!mail.available) return fail("MAIL_OFF");
-    const account = mailAccount(user.id);
+    // The shopper's own mailbox first; without one, the prototype's (step 27); without either, connect first.
+    const own = mailAccount(user.id), fallback = own ? null : defaultSender();
+    const account = own ?? fallback, sender = own ? "own" : "default";
     if (!account) return fail("NOT_CONNECTED");
     const jpeg = cardJpeg(image);
     if (!jpeg) return fail("INVALID", 400);
-    if (sentToday(user.id) >= mail.perAccount || sentToday(null) >= mail.total) return fail("LIMIT");
+    if (own && (sentToday(user.id) >= mail.perAccount || sentToday(null) >= mail.total)) return fail("LIMIT");
+    if (!own && sentToday(user.id, "default") >= mail.defaultPerUser) return fail("DEFAULT_LIMIT");
+    if (!own && sentToday(null, "default") >= mail.defaultTotal) return fail("DEFAULT_SITE_LIMIT");
     const shopper = db.prepare("SELECT name FROM users WHERE id = ?").get(user.id)?.name ?? "";
     const raw = Buffer.from(buildMessage({ fromEmail: account.email, fromName: displayName(saved.sign_off, shopper), to: address,
       subject: subjectFor(saved.occasion), words: saved.body, signOff: saved.sign_off, jpeg }), "utf8").toString("base64url");
+    const tokenKey = own ? user.id : "default";
     try {
-      let token = await accessToken(user.id, account);
+      let token = await accessToken(tokenKey, account);
       try { await google.send({ accessToken: token, raw }); }
       catch (error) {
         if (error.code !== "UNAUTHORIZED") throw error;
-        token = await accessToken(user.id, account, { renew: true });  // an access token Google had already retired
+        token = await accessToken(tokenKey, account, { renew: true });  // an access token Google had already retired
         await google.send({ accessToken: token, raw });
       }
     } catch (error) {
+      if (!own) {
+        // The prototype's mailbox refused or failed: nothing is deleted, the card stays saved, and the shopper can use
+        // their own Gmail instead. Logged without any address.
+        accessTokens.delete("default");
+        console.warn(`default sender failed (${error.code ?? "error"})`);
+        return fail("DEFAULT_FAILED");
+      }
       if (error.code === "RECONNECT") {
         // Revoked at Google, or expired (Testing mode keeps a connection for 7 days): connect again.
         accessTokens.delete(user.id);
@@ -1188,7 +1456,7 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
       }
       throw error;
     }
-    db.prepare("INSERT INTO mail_log (user_id, session_id, day) VALUES (?, ?, ?)").run(user.id, s.id, today());
+    db.prepare("INSERT INTO mail_log (user_id, session_id, day, sender) VALUES (?, ?, ?, ?)").run(user.id, s.id, today(), sender);
     markSent(s, saved.id);
     const view = sessionView(loadSession(s.id, user.id));
     return { status: 200, body: { ok: true, sentAt: view.greeting?.sentAt ?? null, session: view, mail: mailStatus(user.id) } };
@@ -1207,16 +1475,18 @@ export function createApp({ db, walmart, client = null, momentum, trendTable = [
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  fs.mkdirSync(path.dirname(config.dbFile), { recursive: true });  // a writable folder of its own in the container
   const db = openDb(config.dbFile);
-  const walmart = createWalmart({ db, ...config.walmart });
+  const walmart = createWalmart({ db, ...config.walmart, dailyLimit: config.publicMode ? config.caps.walmartCallsPerDay : null });
   let client = null;
   if (config.hasClaudeCredential) client = createClaudeClient();
   const research = loadResearch(path.join(config.webDir, "..", "research"), { trendSupplement: config.trendSupplementFile });
   const trendTable = [...loadTrendTable(config.trendsFile), ...research.trends];
   const storyRuns = storyRunsFromFile(config.storyRunsFile);
   const app = createApp({ db, walmart, client, momentum: createMomentum({ db }), trendTable, research, questionnaire: loadQuestionnaire(), storyRuns });
-  app.listen(config.port, "127.0.0.1", () => {
-    console.log(`Gift Concierge: http://127.0.0.1:${config.port}`);
+  if (config.publicMode && !config.accessCode) console.warn("PUBLIC_MODE is on without ACCESS_CODE: the site is open to anyone.");
+  app.listen(config.port, config.host, () => {
+    console.log(`Gift Concierge: http://${config.host}:${config.port}${config.publicMode ? " (public demo" + (config.accessCode ? ", behind the access code)" : ", WITHOUT an access code)") : ""}`);
     console.log(`  Walmart API: ${walmart.configured ? "configured" : "NOT configured (set WALMART_* in .env)"}`);
     console.log(`  Team research: ${research.trends.length} trend keywords, ${research.concepts.length} gift ideas by age, ${research.stories.length} demo stories, ${Object.keys(storyRuns() ?? {}).length} prepared`);
     console.log(`  Claude agent: ${client ? config.model : "offline (add ANTHROPIC_API_KEY to .env); using rule-based picks"}`);

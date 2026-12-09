@@ -1,6 +1,8 @@
 // Gift Concierge front end. Plain modules, no build step.
 // Pages: the Walmart home shell (entry), the concierge home, the gift chat, preference cards, my data.
 import { isExampleAddress } from "./mail.js";
+import { CARD, cardFontFor, cardTextLayout, fromFontFor, fromLineLayout, frameFace } from "./card-layout.js";
+import { drawFrame, isThickFrame, loadImage } from "./card-frames.js";
 import { coverBusy, dropCover, ease, packIntoBox, reduceMotion, staggerIn, unwrap, wrapUp } from "./motion.js";
 const app = document.getElementById("app");
 const nav = document.getElementById("nav");
@@ -32,7 +34,7 @@ async function api(path, { method = "GET", body } = {}) {
   const response = await fetch(path, { method, headers: body ? { "content-type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
   const data = await response.json().catch(() => ({}));
   if (response.status === 401 && state.user) { state.user = null; location.hash = "#/gifts"; route(); }
-  if (!response.ok) throw Object.assign(new Error(data.message || data.code || "Something went wrong."), { status: response.status, data });
+  if (!response.ok) throw Object.assign(new Error(data.message || "I'm sorry, something went wrong on our side. Please try again."), { status: response.status, data });
   return data;
 }
 function closeStream() { state.stream?.close(); state.stream = null; }
@@ -222,22 +224,11 @@ const ICON = {
   form: '<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M8.500 10h7M8.500 13.500h7M8.500 17h4"/></svg>',
   camera: '<svg viewBox="0 0 24 24" width="20" height="20" stroke="currentColor" aria-hidden="true"><path d="M3 8.500A1.500 1.500 0 0 1 4.500 7h3l1.500-2.500h6L16.500 7h3A1.500 1.500 0 0 1 21 8.500V18a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18z"/><circle cx="12" cy="13" r="3.500"/></svg>'
 };
-const GIFT_ART = `<svg class="wm-gift" viewBox="0 0 240 190" aria-hidden="true">
-  <path d="M4 152c42-36 72 10 110-8s54-46 122-30" fill="none" stroke="#ffc220" stroke-width="13" stroke-linecap="round"/>
-  <ellipse cx="124" cy="174" rx="80" ry="8" fill="#001e60" opacity=".12"/>
-  <path d="M72 94l52-62 52 62z" fill="#fff1bd"/>
-  <path d="M66 92h116v72a8 8 0 0 1-8 8H74a8 8 0 0 1-8-8z" fill="#0053e2"/>
-  <path d="M134 92h48v72a8 8 0 0 1-8 8h-40z" fill="#0046c4"/>
-  <rect x="114" y="92" width="20" height="80" fill="#ffc220"/>
-  <g transform="translate(75 112) scale(.62)" style="color:#ffc220"><use href="#spark-shape"/></g>
-  <g transform="rotate(-15 124 58)">
-    <rect x="56" y="44" width="136" height="27" rx="6" fill="#2a74ff"/>
-    <rect x="113" y="44" width="22" height="27" fill="#ffc220"/>
-    <path d="M124 44c-24-32-54-14-30 0zM124 44c24-32 54-14 30 0z" fill="#ffc220"/>
-    <circle cx="124" cy="43" r="7" fill="#eaa900"/>
-  </g>
-  <path d="M208 34l4 10 10 4-10 4-4 10-4-10-10-4 10-4zM38 58l3 7 7 3-7 3-3 7-3-7-7-3 7-3z" fill="#ffc220"/>
-</svg>`;
+const BANNER_POINTS = [
+  ['<svg class="wm-art" viewBox="0 0 48 48" fill="none" stroke="#0053e2" stroke-width="2.8" stroke-linecap="round" aria-hidden="true"><circle cx="24" cy="13" r="9"/><path d="M6 44v-4a18 18 0 0 1 36 0v4"/></svg>', "Personalized<br>Picks"],
+  ['<svg class="wm-art" viewBox="0 0 48 48" aria-hidden="true"><path fill="#ffc220" d="M25 2C29 17 40 18 40 31A16 16 0 0 1 8 31C8 21 15 17 17 9C19 15 22 18 23 21C27 15 28 9 25 2Z"/><path fill="#fff3b0" d="M24 25C29 31 31 34 31 38A7 7 0 0 1 17 38C17 33 21 30 24 25Z"/></svg>', "Trending<br>&amp; Popular"],
+  ['<svg class="wm-art" viewBox="0 0 48 48" fill="none" stroke="#0053e2" stroke-width="2.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 26 26 4h17v17L21 43Z"/><circle cx="34" cy="13" r="3"/></svg>', "Fits<br>Your Budget"]
+].map(([icon, text]) => `<span>${icon}<strong>${text}</strong></span>`).join("");
 const WM_LINKS = [["Rollbacks & More", "rollback deals"], ["Pharmacy", "pharmacy"], ["Holiday Shop", "holiday"], ["Get it Fast", "same day delivery"], null,
   ["Toys", "toys"], ["New Arrivals", "new arrivals"], ["Trending", "trending"], ["Meals Made Easy", "easy meals"], ["Only at Walmart", "only at walmart"], ["Credit Card", "walmart credit card"], ["Walmart+", "walmart plus"]];
 const wmSearch = q => `https://www.walmart.com/search?q=${encodeURIComponent(q)}`;
@@ -272,14 +263,20 @@ function landingHtml(home) {
         </section>
 
         <a class="wm-banner" href="#/gifts" aria-label="WalCART AI Gift Concierge: find the perfect gift now">
-          <span class="wm-banner-brand">${SPARK}<span><strong>WalCART</strong><em>AI Gift Concierge</em></span></span>
-          ${GIFT_ART}
+          <img class="wm-banner-ribbon" src="/assets/home/banner-ribbon.webp" alt="">
+          <span class="wm-banner-left">
+            <span class="wm-banner-brand">${SPARK}<span><strong>WalCART</strong><em>AI Gift Concierge<i aria-hidden="true"> &#10022;</i></em><b aria-hidden="true"></b></span></span>
+            <img class="wm-banner-gift" src="/assets/home/banner-gift-box.webp" alt="">
+          </span>
           <span class="wm-banner-copy">
             <span class="wm-banner-title">Stuck on a <mark>gift idea?</mark></span>
             <span class="wm-banner-sub">Find the perfect gift for anyone, in minutes.</span>
-            <span class="wm-banner-points"><span>${ICON.person}Personalized picks</span><span>${ICON.flame}Trending and popular</span><span>${ICON.tag}Fits your budget</span></span>
+            <span class="wm-banner-points">${BANNER_POINTS}</span>
           </span>
-          <span class="wm-banner-cta">Find the Perfect Gift Now <span aria-hidden="true">&rarr;</span></span>
+          <span class="wm-banner-right">
+            <span class="wm-banner-cta"><span>Find the Perfect</span><span>Gift Now <span aria-hidden="true">&rarr;</span></span></span>
+            <img class="wm-banner-bow" src="/assets/home/banner-bow.webp" alt="">
+          </span>
         </a>
 
         ${shelves.map(shelf => `
@@ -324,7 +321,7 @@ function renderSignIn(error = "") {
       <form id="signin-form">
         <label class="field-block">Your name or email
           <input type="text" id="identifier" autocomplete="username" required minlength="2" maxlength="120" placeholder="Maya or maya@example.com">
-          <span class="hint">Demo sign-in with no password. It keeps your gift chats and preference cards together.</span>
+          <span class="hint">${state.publicMode ? "This is a public demo. Use any name, and please don't enter real personal details." : "Demo sign-in with no password. It keeps your gift chats and preference cards together."}</span>
         </label>
         ${error ? `<p class="error">${esc(error)}</p>` : ""}
         <button class="btn" type="submit">Continue</button>
@@ -523,7 +520,7 @@ function replayStory(sessionId, storyId, ownContent) {
 
 async function playStory(storyId, { replaces = null } = {}) {
   const story = state.stories.find(st => st.id === storyId);
-  if (!story) throw Object.assign(new Error("We couldn't find that story."), { status: 404 });
+  if (!story) throw Object.assign(new Error("I'm sorry, I couldn't find that story. Please pick another from the home page."), { status: 404 });
   const seq = routeSeq, left = () => seq !== routeSeq;
   const theme = applyTheme(story.occasion);
   const script = await api(`/api/stories/${encodeURIComponent(story.id)}/script`);
@@ -718,7 +715,7 @@ async function sendCard({ story = null } = {}) {
   const s = state.session, button = document.getElementById("greeting-send"), input = document.getElementById("greeting-to");
   if (!s || !button || sendingCard) return;
   const to = input?.value.trim() ?? "";
-  if (to && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return toast("That email address doesn't look right.");
+  if (to && !/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(to)) return toast(SEND_STATUS.INVALID);
   sendingCard = true;
   try {
     try { await saveGreeting({ quiet: true }); } catch (error) { toast(error.message); return; }
@@ -728,7 +725,7 @@ async function sendCard({ story = null } = {}) {
     showSendStatus(null);
     if (!to) { showSendStatus("NO_ADDRESS"); input?.focus(); return; }
     if (!state.mail?.available) return showSendStatus("MAIL_OFF");
-    if (!state.mail.connected) return showSendStatus("NOT_CONNECTED");
+    if (!state.mail.connected && !state.mail.defaultEmail) return showSendStatus("NOT_CONNECTED");
     const outcome = await emailCard(s, to, button);
     if (state.session?.id !== s.id) return;
     if (outcome.ok) return await finishSent({ s, to, emailed: true, session: outcome.session, button });
@@ -759,13 +756,18 @@ async function emailCard(s, to, button) {
 const SEND_STATUS = {
   NO_ADDRESS: "Enter the email address to send the card to.",
   NOT_CONNECTED: "Connect your Gmail to send this card.",
-  MAIL_OFF: "Email isn't set up on this server yet, so nothing was sent. You can copy or download the card instead.",
-  FAILED: "We couldn't send the email, so nothing was sent. Please try again.",
-  LIMIT: "Today's email limit is reached. Please try again tomorrow.",
-  RECONNECT: "Your Gmail connection has expired. Connect again to send.",
-  INVALID: "That email address doesn't look right.",
-  NOT_SAVED: "Save the card first."
+  MAIL_OFF: "I'm sorry, email isn't set up on this server yet, so nothing was sent. You can copy or download the card instead.",
+  FAILED: "I'm sorry, the email didn't go through on our side, so nothing was sent. Please try again in a moment.",
+  LIMIT: "I'm sorry, today's email limit has been reached. Please try again tomorrow.",
+  RECONNECT: "I'm sorry, your Gmail connection has expired. Connect again and the card will go.",
+  INVALID: "I'm sorry, that email address doesn't look quite right. Please check it once more.",
+  NOT_SAVED: "I'm sorry, the card needs saving before it can be sent. Press Save, then Send.",
+  // Step 27: the prototype's own mailbox.
+  DEFAULT_FAILED: "I'm sorry, our mailbox couldn't send this just now. You can send it from your own Gmail instead.",
+  DEFAULT_LIMIT: "I'm sorry, you've sent today's cards from our mailbox. You can send this one from your own Gmail, or try again tomorrow.",
+  DEFAULT_SITE_LIMIT: "I'm sorry, our mailbox has sent all it can for today. You can send this one from your own Gmail, or try again tomorrow."
 };
+const CONNECT_CODES = new Set(["RECONNECT", "NOT_CONNECTED", "DEFAULT_FAILED", "DEFAULT_LIMIT", "DEFAULT_SITE_LIMIT"]);
 const SEND_HINT = () => (state.mail?.available && state.mail.connected ? "We email the card from your Gmail to this address once. It is not saved." : "Used once to send this card. It is not saved.");
 /** One status line under Send (null clears it); "connect first" outcomes carry a Connect Gmail button that resumes the send. */
 function showSendStatus(code) {
@@ -774,21 +776,38 @@ function showSendStatus(code) {
   if (!code) { line.hidden = true; line.innerHTML = ""; return; }
   if (code === "RECONNECT" || code === "NOT_CONNECTED") {
     state.mail = { ...state.mail, connected: false, email: null };
-    document.querySelectorAll(".mail-line").forEach(el => { el.outerHTML = mailLineHtml(); });
-    const hint = document.querySelector("#greeting-email .send-hint");
-    if (hint) hint.textContent = SEND_HINT();
+    refreshMailLines();
   }
-  const connect = code === "RECONNECT" || code === "NOT_CONNECTED";
+  const connect = CONNECT_CODES.has(code);
   line.innerHTML = `<span>${esc(SEND_STATUS[code] ?? SEND_STATUS.FAILED)}</span>${connect ? ` <button type="button" class="btn ghost small" data-action="mail-connect-send">Connect Gmail</button>` : ""}`;
   line.hidden = false;
 }
 
 /** Connect Gmail (step 23): one line, the same in the card panel and on My data. Nothing when the server has no Google client. */
-function mailLineHtml() {
+/** In the card panel, with the prototype's mailbox to send from (step 27), the line under Send says so instead. */
+function mailLineHtml({ panel = false } = {}) {
   const m = state.mail;
   if (!m?.available) return "";
+  if (panel && !m.connected && m.defaultEmail) return "";
   if (m.connected) return `<p class="mail-line small">Sending from <strong>${esc(m.email ?? "your Gmail")}</strong> · <button type="button" class="linkish" data-action="mail-disconnect">Disconnect</button></p>`;
   return `<p class="mail-line small">Send cards from your own Gmail. <button type="button" class="btn ghost small" data-action="mail-connect">Connect Gmail</button></p>`;
+}
+/** Under Send (step 27): cards go from the prototype's mailbox unless the shopper connects their own. */
+function defaultSenderHtml() {
+  const m = state.mail;
+  if (!m?.available || m.connected || !m.defaultEmail) return "";
+  return `<p class="default-sender small">Sent from <strong>${esc(m.defaultEmail)}</strong>, this prototype's mailbox. <button type="button" class="linkish" data-action="mail-connect">Use my own Gmail</button></p>`;
+}
+/** The mail lines on the page (card panel and My data) after the connection changed. */
+function refreshMailLines() {
+  const form = document.getElementById("greeting-email");
+  if (form) {
+    const slot = form.querySelector(".mail-slot"), under = form.querySelector(".default-slot"), hint = form.querySelector(".send-hint");
+    if (slot) slot.innerHTML = mailLineHtml({ panel: true });
+    if (under) under.innerHTML = defaultSenderHtml();
+    if (hint) hint.textContent = SEND_HINT();
+  }
+  document.querySelectorAll(".mail-line").forEach(el => { if (!el.closest(".mail-slot")) el.outerHTML = mailLineHtml(); });
 }
 // A send waiting on Google's consent page (TT-8): this browser tab only, this chat only, ten minutes at most.
 const PENDING_SEND = "gc-pending-send";
@@ -817,9 +836,7 @@ async function resumePendingSend(connected) {
 async function disconnectGmail() {
   const { mail } = await api("/api/mail/disconnect", { method: "POST" });
   state.mail = mail;
-  document.querySelectorAll(".mail-line").forEach(line => { line.outerHTML = mailLineHtml(); });
-  const hint = document.querySelector("#greeting-email .send-hint");
-  if (hint) hint.textContent = SEND_HINT();
+  refreshMailLines();
   toast("Gmail disconnected.");
 }
 
@@ -864,12 +881,15 @@ async function finishSent({ story = null, s, to, example = false, emailed = fals
 function chatEnding({ example, emailed = false, instant }) {
   const s = state.session, r = s?.recipient, name = rawName() && !rawName().startsWith("My ") ? rawName() : "";
   const onCard = Boolean(r?.hasCard && name);
+  // Step 26: a demo checkout says so, with its small print.
+  const checked = Boolean(s?.box?.checkedOutAt ?? s?.choice?.checkedOutAt);
+  const done = checked ? "Checked out (demo) and card sent." : "Gift chosen and card sent.";
   closeBoxList({ focus: false });
   wrapUp({
     title: name ? `${esc(name)}'s gift is ready` : "Your gift is ready",
     face: onCard ? recipientCard(r, { face: false, cls: "wrap-face", attrs: ` data-wrap="card" aria-label="Open ${esc(name)}'s preference card"` }) : "",
-    line: onCard ? `Gift chosen and card sent. Both are saved on ${esc(name)}'s preference card.` : "Gift chosen and card sent.",
-    note: emailed ? "Emailed from your Gmail. The address was not saved." : "That's a made-up example address, so nothing was sent.",
+    line: onCard ? `${done} Both are saved on ${esc(name)}'s preference card.` : done,
+    note: `${emailed ? "Emailed from your Gmail. The address was not saved." : "That's a made-up example address, so nothing was sent."}${checked ? ` ${CHECKOUT_NOTE}` : ""}`,
     buttons: ["back", "chat"],
     instant: instant || reduceMotion(),
     actions: {
@@ -962,7 +982,38 @@ function onCard(text) {
   const out = body.replace(/^\s*(?:dear|hi|hey|hello)\s+\{name\}[,!]?\s*/i, "").replace(/^\s*\{name\}[,:]?\s*/, "").replace(/,?\s*\{name\}/g, "");
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
-const cardFont = text => `font-size:${text.length > 220 ? 3 : text.length > 140 ? 3.5 : 4.2}cqw`;
+// Step 24: the words' place on a card, the same for the preview and the drawing (web/card-layout.js). Widths are measured
+// with a canvas in the card's font, so the preview wraps exactly where the drawing does.
+const measureCanvas = document.createElement("canvas").getContext("2d");
+const measureCardText = (text, size) => { measureCanvas.font = cardFontFor(size); return measureCanvas.measureText(text).width; };
+/** Where the words may start on a card (its picture ends above): from the card list, 0.64 when it has none. */
+const cardTextTop = g => (cardByKey(g.card) ?? cardByKey(defaultCard(g.occasion)))?.textTop ?? CARD.defaultTextTop;
+const layoutFor = (g, text, from) => cardTextLayout({ text, hasFrom: Boolean(String(from ?? "").trim()), textTop: cardTextTop(g), measure: measureCardText, stickers: Boolean(stickerByKey(g.sticker)) });
+/** The From line's size and width (step 29): the same for the preview and the drawing; narrower beside stickers. */
+const measureFromText = (text, size) => { measureCanvas.font = fromFontFor(size); return measureCanvas.measureText(text).width; };
+const fromLayoutFor = (from, wordsSize, sticker) => fromLineLayout({ from, wordsSize, maxFraction: sticker ? sticker.fromWidth : CARD.textWidth, measure: measureFromText });
+/** The preview's words: the layout's own lines, at its size and place, scaled to the preview (100cqw = 1080 drawing px). */
+function previewTextStyle(layout) {
+  return `top:${(layout.top / CARD.height) * 100}%;font-size:${(layout.size / CARD.width) * 100}cqw;line-height:${CARD.lineHeight}`;
+}
+/** The preview's From line: at the drawing's size, in the drawing's width, squeezed as the drawing squeezes it. */
+function previewFromHtml(g, wordsSize) {
+  const from = String(g.from ?? "").trim();
+  if (!from) return { style: "", html: "" };
+  const line = fromLayoutFor(from, wordsSize, stickerByKey(g.sticker));
+  const side = ((CARD.width - line.maxWidth) / 2 / CARD.width) * 100;
+  return { style: `left:${side}%;right:${side}%;font-size:${(line.size / CARD.width) * 100}cqw`,
+    html: `<span style="transform:scaleX(${line.squeeze})">${esc(from)}</span>` };
+}
+function updatePreviewText() {
+  const g = state.greeting, el = document.getElementById("greeting-text"), input = document.getElementById("greeting-input");
+  if (!g || !el) return;
+  const layout = layoutFor(g, input ? input.value : onCard(g.text), g.from);
+  el.textContent = layout.lines.join("\n");
+  el.style.cssText = previewTextStyle(layout);
+  const fromEl = document.getElementById("greeting-from-line");
+  if (fromEl) { const line = previewFromHtml(g, layout.size); fromEl.style.cssText = line.style; fromEl.innerHTML = line.html; }
+}
 const interestLeaf = path => path.split("/").pop();
 
 /** One question as chips and inputs. The same controls are used in the chat bubble and in the full form. */
@@ -1106,6 +1157,8 @@ function averageRating(items) {
   const avg = rated.reduce((sum, p) => sum + Number(p.rating), 0) / rated.length;
   return `<span class="rating avg">Average rating ${avg.toFixed(1)} across ${rated.length} item${rated.length === 1 ? "" : "s"}</span>`;
 }
+// Step 25: a pick that is a little over the budget (only ever from the rescue after an empty search) says so by its price.
+const overFlag = entry => entry?.overBudget ? `<span class="over-budget">A little over budget</span>` : "";
 const priceHtml = p => `<span class="price">${money(p.price)}${p.wasPrice ? `<del>${money(p.wasPrice)}</del>` : ""}</span>`;
 // Step 17: Walmart-style tags at the top left of a product picture. "Top pick" (yellow) and "Trending" (navy, with a
 // small rising arrow) share one row. Trending comes from the team's trend data (the server marks each product); its
@@ -1127,11 +1180,19 @@ function feedbackHtml(p) {
   const button = (signal, text) => `<button type="button" data-action="feedback" data-signal="${signal}" data-item="${p.id}" aria-pressed="${mine.has(signal)}">${text}</button>`;
   return `<div class="feedback" aria-label="Your reaction">${button("like", "Like")}${button("not_fit", "Not a fit")}${button("similar", "More like this")}${button("owns", "Already has it")}</div>`;
 }
-const isChosen = id => Boolean(state.session.choice?.itemIds?.includes(id)) && !state.session.choice.bundle;
+// Step 26: gifts go into the corner box several at a time; a second press takes one out again. A checked-out box is fixed.
+const inBox = id => Boolean(state.session?.box?.items?.some(i => String(i.itemId) === String(id)));
+const isChosen = id => inBox(id);
+const boxFixedNow = () => Boolean(state.session?.box?.checkedOutAt);
 /** Choose stays off while the list is still being written (step 22): "Finishing the list…". */
 const chooseAttrs = chosen => (state.finishing || (state.partial && !state.session?.recommendations) ?'disabled title="Finishing the list…" data-finishing' : chosen ? "disabled" : "");
 function chooseButton(p, primary) {
-  return `<button type="button" class="btn ${primary ? "yellow" : "ghost"} small" data-action="choose" data-item="${p.id}" ${chooseAttrs(isChosen(p.id))}>${isChosen(p.id) ? "Chosen" : "Choose this gift"}</button>`;
+  return boxButton(p, `btn ${primary ? "yellow" : "ghost"} small`);
+}
+/** Add to gift box / In your box (pressed: a second press takes it out). */
+function boxButton(p, cls) {
+  const inside = inBox(p.id), fixed = boxFixedNow();
+  return `<button type="button" class="${cls}${inside ? " in-box" : ""}" data-action="choose" data-item="${p.id}" aria-pressed="${inside}" ${chooseAttrs(fixed)}${inside && !fixed ? ` title="Press again to take it out of the box"` : ""}>${inside ? "In your box" : "Add to gift box"}</button>`;
 }
 
 const REFRESH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
@@ -1159,7 +1220,7 @@ async function refreshWindow(button) {
   try { result = await api(`/api/sessions/${s.id}/refresh`, { method: "POST", body: { side } }); }
   catch (error) { restore(); return toast(error.message); }
   if (state.session !== s) return;
-  if (!result.refreshed) { restore(); return toast("That's everything I found. Tell me what to change and I'll search again."); }
+  if (!result.refreshed) { restore(); return toast("I'm sorry, that's everything I found for now. Tell me what to change and I'll search again."); }
   const rec = s.recommendations = result.recommendations;
   if (side === "bundle") for (const key of [...state.openBundles]) if (key.startsWith(`${rec.version}:`)) state.openBundles.delete(key);
   if (!list || !door.isConnected) return renderSessionView({ scroll: false });
@@ -1182,7 +1243,7 @@ function altRow(a, live, full) {
     <div class="alt-body">
       ${nameLink(p, "clamp2", live)}
       ${ratingHtml(p)}
-      <div class="alt-line">${priceHtml(p)}${a.matchedInterest ? `<span class="tag accent">${esc(a.matchedInterest)}</span>` : ""}</div>
+      <div class="alt-line">${priceHtml(p)}${overFlag(a)}${a.matchedInterest ? `<span class="tag accent">${esc(a.matchedInterest)}</span>` : ""}</div>
       <p class="small clamp2">${esc(a.reason)}</p>
       ${live ? `<div class="actions">${chooseButton(p, false)}<button type="button" class="btn ghost small" data-action="details" data-item="${p.id}">Details</button></div>` : ""}
       ${live && full ? feedbackHtml(p) : ""}
@@ -1193,7 +1254,7 @@ function singleDoor(rec, mode, live) {
   const top = rec.topPick, alts = rec.alternatives ?? [], theme = currentTheme(), n = (top ? 1 : 0) + alts.length;
   const head = doorHead("single", "Single gifts", `${n} pick${n === 1 ? "" : "s"}`, live, live && mode !== "slim");
   if (!top && rec.partial) return `<article class="door side-single ${mode}">${head}<div class="top-choice sk-top" aria-hidden="true"><i class="sk box"></i><i class="sk w80"></i><i class="sk w60"></i></div></article>`;
-  if (!top) return `<article class="door side-single ${mode}">${head}<p class="muted small door-empty">No single gift fit this time. Try a different budget or interest.</p></article>`;
+  if (!top) return `<article class="door side-single ${mode}">${head}<p class="muted small door-empty">I'm sorry, no single gift fit this time. Tell me what to change and I'll look again.</p></article>`;
   const p = top.product;
   if (mode === "slim") {
     return `<article class="door side-single slim">${head}<button type="button" class="slim-body" data-action="door" data-side="single" ${live ? "" : "disabled"}>
@@ -1209,7 +1270,7 @@ function singleDoor(rec, mode, live) {
         <p class="headline">${esc(top.headline)}</p>
         <p class="product-name clamp2">${esc(p.name)}</p>
         ${ratingHtml(p)}
-        <div class="row">${priceHtml(p)}</div>
+        <div class="row">${priceHtml(p)}${overFlag(top)}</div>
         <p class="reason clamp3">${esc(top.reason)}</p>
         ${live ? `<div class="actions">${chooseButton(p, true)}<button type="button" class="btn ghost small" data-action="details" data-item="${p.id}">Details</button></div>` : ""}
       </div>
@@ -1222,7 +1283,7 @@ function singleDoor(rec, mode, live) {
         <p class="headline">${esc(top.headline)}</p>
         <p class="product-name">${esc(p.name)}</p>
         ${ratingHtml(p)}
-        <div class="row">${priceHtml(p)}</div>
+        <div class="row">${priceHtml(p)}${overFlag(top)}</div>
         <div class="row tags">${badges(p)}</div>
         <p class="reason">${esc(top.reason)}</p>
         <div class="actions">${chooseButton(p, true)}<button type="button" class="btn ghost small" data-action="details" data-item="${p.id}">Details</button>
@@ -1234,7 +1295,8 @@ function singleDoor(rec, mode, live) {
 }
 
 const cartLink = items => `https://affil.walmart.com/cart/addToCart?items=${items.map(p => p.id).join(",")}`;
-const bundleChosen = bundle => Boolean(state.session.choice?.bundle && bundle.items.every(p => state.session.choice.itemIds.includes(p.id)));
+// A bundle is in the box when every one of its items is (step 26).
+const bundleChosen = bundle => bundle.items.length > 0 && bundle.items.every(p => inBox(p.id));
 const bundleRows = (bundle, live) => `<ul class="bundle-rows">${bundle.items.map(p => `<li>
   ${picture(p, "tiny", live)}<div class="bundle-row-text">${live ? `<button type="button" class="as-link clamp2" data-action="details" data-item="${p.id}">${esc(p.name)}</button>` : `<span class="clamp2">${esc(p.name)}</span>`}${ratingHtml(p)}</div><strong>${money(p.price)}</strong></li>`).join("")}</ul>`;
 const bundleThumbs = (items, cls = "") => `<div class="bundle-thumbs ${cls} n${Math.min(items.length, 4)}">${items.slice(0, 4).map(p => `<span>${p.thumbnail ? `<img src="${esc(p.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ""}${p.trending ? `<i class="thumb-trend" role="img" title="Trending" aria-label="Trending">${TREND_ICON}</i>` : ""}</span>`).join("")}</div>`;
@@ -1250,7 +1312,7 @@ function bundleDetail(bundle, index, budget, live) {
     <div class="row spread small"><strong>${money(bundle.total)} of ${shortMoney(budget)}</strong><span class="muted">${bundle.items.length} items, sold separately</span></div>
     <div class="budget-bar"><i style="width:${Math.min(100, (bundle.total / budget) * 100)}%"></i></div>
     ${averageRating(bundle.items)}
-    <div class="actions">${live ? `<button type="button" class="btn yellow small" data-action="choose-bundle" data-bundle="${index}" ${chooseAttrs(chosen)}>${chosen ? "Chosen" : "Choose this bundle"}</button>` : ""}
+    <div class="actions">${live ? `<button type="button" class="btn yellow small" data-action="choose-bundle" data-bundle="${index}" ${chooseAttrs(chosen || boxFixedNow())}>${chosen ? "In your box" : "Choose this bundle"}</button>` : ""}
       <a class="btn ghost small" href="${esc(cartLink(bundle.items))}" target="_blank" rel="noreferrer">Add all to cart at Walmart</a></div>
   </div>`;
 }
@@ -1264,7 +1326,7 @@ function bundleCard(bundle, index, live, version) {
     <p class="small"><strong>${bundle.items.length} items · ${money(bundle.total)} together</strong></p>
     ${averageRating(bundle.items)}
     <p class="small clamp2">${esc(bundle.reason)}</p>
-    <div class="actions">${live ? `<button type="button" class="btn ghost small" data-action="choose-bundle" data-bundle="${index}" ${chooseAttrs(chosen)}>${chosen ? "Chosen" : "Choose this bundle"}</button>` : ""}
+    <div class="actions">${live ? `<button type="button" class="btn ghost small" data-action="choose-bundle" data-bundle="${index}" ${chooseAttrs(chosen || boxFixedNow())}>${chosen ? "In your box" : "Choose this bundle"}</button>` : ""}
       <button type="button" class="btn ghost small" data-action="bundle-inside" data-key="${key}" aria-expanded="${open}">${open ? "Hide items" : "See what's inside"}</button></div>
     <div class="bundle-inside" ${open ? "" : "hidden"}>${bundleRows(bundle, live)}</div>
   </article>`;
@@ -1274,7 +1336,7 @@ function bundleDoor(rec, mode, live) {
   const bundles = rec.bundles ?? [], top = bundles[0], budget = state.session.answers.budget;
   const head = doorHead("bundle", "Bundles", `${bundles.length} bundle${bundles.length === 1 ? "" : "s"}`, live, live && mode !== "slim");
   if (!top && rec.partial) return `<article class="door side-bundle ${mode}">${head}<div class="top-choice sk-top" aria-hidden="true"><i class="sk w40"></i><i class="sk box"></i><i class="sk w80"></i><i class="sk w60"></i></div></article>`;
-  if (!top) return `<article class="door side-bundle ${mode}">${head}<p class="muted small door-empty">No bundle fit within ${shortMoney(budget)}. Ask for a higher budget or fewer items.</p></article>`;
+  if (!top) return `<article class="door side-bundle ${mode}">${head}<p class="muted small door-empty">I'm sorry, I couldn't put a bundle together within ${shortMoney(budget)} this time. The single gifts may suit, or tell me what to change.</p></article>`;
   if (mode === "slim") {
     return `<article class="door side-bundle slim">${head}<button type="button" class="slim-body" data-action="door" data-side="bundle" ${live ? "" : "disabled"}>
       <span class="ribbon">${SPARK} Top bundle</span>${bundleThumbs(top.items)}
@@ -1290,7 +1352,7 @@ function bundleDoor(rec, mode, live) {
         <p class="product-name">${top.items.length} items · ${money(top.total)} together</p>
         ${averageRating(top.items)}
         <p class="reason clamp3">${esc(top.reason)}</p>
-        ${live ? `<div class="actions"><button type="button" class="btn yellow small" data-action="choose-bundle" data-bundle="0" ${chooseAttrs(bundleChosen(top))}>${bundleChosen(top) ? "Chosen" : "Choose this bundle"}</button><button type="button" class="btn ghost small" data-action="door" data-side="bundle">See what's inside</button></div>` : ""}
+        ${live ? `<div class="actions"><button type="button" class="btn yellow small" data-action="choose-bundle" data-bundle="0" ${chooseAttrs(bundleChosen(top) || boxFixedNow())}>${bundleChosen(top) ? "In your box" : "Choose this bundle"}</button><button type="button" class="btn ghost small" data-action="door" data-side="bundle">See what's inside</button></div>` : ""}
       </div>
       ${more}</article>`;
   }
@@ -1315,7 +1377,9 @@ function resultsHtml(rec, live) {
   const updating = live && !rec.partial && (state.session.running || state.sending);
   return `<section class="results${updating ? " updating" : ""}${live && state.enterResults ? " entering" : ""}" data-open="${door}" ${live ? 'id="results-live"' : ""}${updating ? ' inert aria-busy="true"' : ""}>
     ${rec.prepared ? `<p class="prepared-note">Prepared demo data. Prices recorded ${esc(fmtDate(rec.prepared.recordedAt, "long"))}.</p>` : ""}
-    ${rec.source === "rules" ? `<p class="notice warm small">These are rule-based picks: best sellers for each interest within your budget. Connect the assistant for picks with fuller reasoning.</p>` : ""}
+    ${rec.source === "rules" ? `<p class="notice warm small">${[rec.topPick, ...(rec.alternatives ?? [])].some(a => a?.overBudget)
+      ? "These are rule-based picks: best sellers close to what they enjoy. A few are a little over your budget, and each one is marked."
+      : "These are rule-based picks: best sellers for each interest within your budget."} Connect the assistant for picks with fuller reasoning.</p>` : ""}
     ${rec.changeNote && rec.version > 1 ? `<p class="notice"><strong>Updated.</strong> ${esc(rec.changeNote)}</p>` : ""}
     ${deliveryHtml(rec.delivery)}
     ${live ? `<div class="door-tabs" role="group" aria-label="Show">${tab("single", "Single gifts")}${tab("both", "Side by side")}${tab("bundle", "Bundles")}</div>` : ""}
@@ -1386,6 +1450,57 @@ function cardPickerHtml(g) {
     ${groups.map(group => `<span class="card-group-name">${esc(group ?? "More cards")}</span>${cardThumbs(generalCards().filter(c => c.group === group))}`).join("")}`;
 }
 
+// ---- the card's border (step 28): None first, then one small swatch per border in frames.json.
+const frameByKey = key => (key ? state.frames.find(f => f.key === key) ?? null : null);
+function framePickerHtml(g) {
+  if (!state.frames.length) return "";
+  const current = frameByKey(g.frame)?.key ?? "";
+  // A picture border shows its small thumb (step 29); the full picture loads only when it is chosen.
+  const face = f => f.kind === "image" && f.thumb ? `<img src="/assets/cards/${esc(f.thumb)}" alt="" loading="lazy" draggable="false">`
+    : `<canvas width="120" height="160" data-frame-swatch="${esc(f.key)}" aria-hidden="true"></canvas>`;
+  const swatch = f => `<button type="button" class="frame-swatch" data-action="greeting-frame" data-frame="${esc(f.key)}" aria-pressed="${current === f.key}" aria-label="${esc(f.label)}" title="${esc(f.label)}">${face(f)}</button>`;
+  return `<div class="field-block"><span>Border</span><div class="frame-row" role="group" aria-label="Border">
+    <button type="button" class="frame-swatch none" data-action="greeting-frame" data-frame="" aria-pressed="${current === ""}" aria-label="None"><span>None</span></button>
+    ${state.frames.map(swatch).join("")}</div></div>`;
+}
+// ---- sticker sets (step 29): None first, then one swatch per set (its thumb on paper).
+const stickerByKey = key => (key ? (state.stickers ?? []).find(s => s.key === key) ?? null : null);
+function stickerPickerHtml(g) {
+  if (!state.stickers?.length) return "";
+  const current = stickerByKey(g.sticker)?.key ?? "";
+  const swatch = s => `<button type="button" class="frame-swatch sticker-swatch" data-action="greeting-sticker" data-sticker="${esc(s.key)}" aria-pressed="${current === s.key}" aria-label="${esc(s.label)}" title="${esc(s.label)}"><img src="/assets/cards/${esc(s.thumb ?? s.file)}" alt="" loading="lazy" draggable="false"></button>`;
+  return `<div class="field-block"><span>Stickers</span><div class="frame-row" role="group" aria-label="Stickers">
+    <button type="button" class="frame-swatch none" data-action="greeting-sticker" data-sticker="" aria-pressed="${current === ""}" aria-label="None"><span>None</span></button>
+    ${state.stickers.map(swatch).join("")}</div></div>`;
+}
+const brokenFrames = new Set();  // thick frame pictures that would not load: the preview shows the plain card instead
+let previewPaint = 0;
+/** The preview's thin border and sticker set (the same drawing as the finished card, on a canvas over the picture) and the swatches. */
+function paintFrames() {
+  const g = state.greeting, preview = document.getElementById("greeting-frame-art");
+  if (preview && g) {
+    const c = preview.getContext("2d"), run = ++previewPaint, frame = frameByKey(g.frame), sticker = stickerByKey(g.sticker);
+    (async () => {
+      const thin = isThickFrame(frame) ? null : frame;
+      const art = sticker ? await loadImage(`/assets/cards/${sticker.file}`).catch(() => null) : null;
+      if (thin?.kind === "image") await loadImage(`/assets/cards/${thin.file}`).catch(() => null);
+      if (run !== previewPaint) return;  // a newer choice is being drawn
+      c.clearRect(0, 0, preview.width, preview.height);
+      await drawFrame(c, thin, { width: preview.width, height: preview.height }).catch(() => {});
+      if (art) c.drawImage(art, 0, 0, preview.width, preview.height);
+    })();
+    // A thick frame that cannot load: the plain card at full size, as the drawing does.
+    if (isThickFrame(frame) && !brokenFrames.has(frame.file)) {
+      loadImage(`/assets/cards/${frame.file}`).catch(() => { brokenFrames.add(frame.file); if (state.greeting === g) renderSessionView({ scroll: false }); });
+    }
+  }
+  for (const canvas of document.querySelectorAll("canvas[data-frame-swatch]")) {
+    const c = canvas.getContext("2d");
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    drawFrame(c, frameByKey(canvas.dataset.frameSwatch), { width: canvas.width, height: canvas.height, weight: 4.5, spread: 2.4 }).catch(() => {});
+  }
+}
+
 /** A story chat reopened after it has played: its made-up address is filled in again (it is not stored anywhere). */
 function storyAddress() {
   const story = state.stories.find(st => st.id === state.session?.answers?.story_id);
@@ -1397,20 +1512,35 @@ function greetingHtml() {
   if (!g) return "";
   const key = cardArt(g.occasion), words = onCard(g.text);
   const who = rawName() && !rawName().startsWith("My ") ? ` for ${esc(rawName())}` : "";
+  const layout = layoutFor(g, words, g.from), fromLine = previewFromHtml(g, layout.size);
+  // Step 29: the card face is its own element (its own container, so its words scale with it). With a thick frame it is
+  // placed smaller inside the opening (frameFace, as the drawing does), clipped to it, on paper, with the frame on top.
+  const frame = frameByKey(g.frame), thick = isThickFrame(frame) && !brokenFrames.has(frame.file);
+  const geo = thick ? frameFace(frame.opening) : null, pct = n => `${(n * 100).toFixed(4)}%`;
+  const clipStyle = geo ? `left:${pct(geo.clip.x)};top:${pct(geo.clip.y)};width:${pct(geo.clip.w)};height:${pct(geo.clip.h)}` : "left:0;top:0;width:100%;height:100%";
+  const faceStyle = geo ? `left:${pct((geo.x - geo.clip.x) / geo.clip.w)};top:${pct((geo.y - geo.clip.y) / geo.clip.h)};width:${pct(geo.w / geo.clip.w)};height:${pct(geo.h / geo.clip.h)}` : "left:0;top:0;width:100%;height:100%";
   return `<section class="panel" id="greeting-panel"><h2>Your card${who}</h2>
     <p class="muted small">Made for you when you chose the gift. Change the picture or the words, then copy it or send it by email.</p>
     <div class="card-editor">
-      <div class="greeting${g.from ? " has-from" : ""}" id="greeting-preview" style="background-image:url('/assets/cards/${esc(cardFile(g))}')">
-        <div class="greeting-text" id="greeting-text" style="${cardFont(words)}">${esc(words)}</div>
-        <div class="greeting-from" id="greeting-from-line">${esc(g.from ?? "")}</div>
-        <div class="greeting-mark">${SPARK}<span>Walmart</span></div>
+      <div class="greeting${thick ? " thick" : ""}${g.from ? " has-from" : ""}" id="greeting-preview">
+        <div class="greeting-clip" style="${clipStyle}">
+          <div class="greeting-face" id="greeting-face" style="${faceStyle};background-image:url('/assets/cards/${esc(cardFile(g))}')">
+            <canvas class="greeting-frame" id="greeting-frame-art" width="1080" height="1440" aria-hidden="true"></canvas>
+            <div class="greeting-text" id="greeting-text" style="${previewTextStyle(layout)}">${esc(layout.lines.join("\n"))}</div>
+            <div class="greeting-from" id="greeting-from-line" style="${fromLine.style}">${fromLine.html}</div>
+            <div class="greeting-mark">${SPARK}<span>Walmart</span></div>
+          </div>
+        </div>
+        ${thick ? `<img class="greeting-thick" id="greeting-thick-art" src="/assets/cards/${esc(frame.file)}" alt="" aria-hidden="true" draggable="false">` : ""}
       </div>
       <div class="stack">
         <div class="field-block"><span>Picture</span>${cardPickerHtml(g)}</div>
+        ${framePickerHtml(g)}
+        ${stickerPickerHtml(g)}
         <div class="field-block"><span>Words</span>
           <div class="chips">${WORDING_LABELS.map((label, i) => `<button type="button" class="chip" data-action="greeting-wording" data-index="${i}" aria-pressed="${g.text === CARD_WORDING[key][i]}">${label}</button>`).join("")}
             ${g.agentText ? `<button type="button" class="chip" data-action="greeting-wording" data-index="agent" aria-pressed="${g.text === g.agentText}">Written for you</button>` : ""}</div>
-          <textarea id="greeting-input" rows="5" maxlength="700" aria-label="Card message">${esc(words)}</textarea>
+          <textarea id="greeting-input" rows="5" maxlength="280" aria-label="Card message">${esc(words)}</textarea>
         </div>
         <label class="field-block"><span>From</span>
           <input type="text" id="greeting-from" maxlength="60" placeholder="Love from your mom" value="${esc(g.from ?? "")}">
@@ -1422,10 +1552,11 @@ function greetingHtml() {
           <button type="button" class="btn ghost small" data-action="greeting-download">Download</button>
         </div>
         <form id="greeting-email" class="send-form" novalidate>
-          ${mailLineHtml()}
+          <div class="mail-slot">${mailLineHtml({ panel: true })}</div>
           <div class="email-row"><input type="email" id="greeting-to" placeholder="alex@example.com" aria-label="Email address to send the card to" value="${esc(storyAddress())}"></div>
           <p class="hint send-hint">${SEND_HINT()}</p>
           <div class="send-row">${sendButtonHtml(g)}</div>
+          <div class="default-slot">${defaultSenderHtml()}</div>
           <p class="send-status small" id="send-status" role="status" hidden></p>
         </form>
       </div></div></section>`;
@@ -1468,7 +1599,9 @@ function cardDraftHtml() {
   const s = state.session, r = s.recipient;
   if (!s.choice || !r) return "";
   const pending = r.entries.filter(e => e.status === "pending");
-  const intro = `<p>${CHOSEN_BOX}<strong>You chose ${esc(s.choice.title)}.</strong> ${r.hasCard ? `It's on ${esc(r.name)}'s gift history.` : ""}</p>`;
+  const several = (s.choice.itemIds?.length ?? 1) > 1;
+  const checked = s.choice.checkedOutAt ? `<span class="checked-tag">${TICK}Checked out (demo)</span><span class="checked-note">${CHECKOUT_NOTE}</span>` : "";
+  const intro = `<p>${CHOSEN_BOX}<strong>You chose ${esc(s.choice.title)}.</strong> ${r.hasCard ? `${several ? "They're" : "It's"} on ${esc(r.name)}'s gift history.` : ""}${checked}</p>`;
   const message = "";
   if (!pending.length) return `<section class="panel stack" id="card-draft">${intro}<div class="row"><a class="btn ghost small" href="#/r/${r.id}">Open ${esc(r.name)}'s preference card</a>${message}</div></section>`;
   return `<section class="panel stack" id="card-draft">${intro}
@@ -1511,6 +1644,8 @@ function threadHtml(seen = new Set(), pendingBefore = null) {
     if (m.ui?.kind === "ask") out.push(keyed(askHtml(m, s.status === "intake" && m === lastAsk && items.at(-1) === m && !state.sending), key));
     // Only the latest set is shown, where it arrived; earlier sets stay on the server.
     else if (m.ui?.kind === "results") { if (m.ui.version === latestVersion) out.push(resultsHtml(s.recommendations, true)); }
+    // Nothing found (step 25): the line, where it got stuck, and its one-tap ways on while it is the latest word.
+    else if (m.ui?.kind === "stuck") out.push(keyed(bubble("assistant", stuckHtml(m, items.at(-1) === m && !s.running && !state.sending), "stuck"), key));
     else if (m.text) {
       const was = seen.has(key) || (pending != null && m.role === "user" && m.text === pending);
       if (was && !seen.has(key)) pending = null;
@@ -1529,6 +1664,33 @@ function threadHtml(seen = new Set(), pendingBefore = null) {
     if (s.running && !s.recommendations && !partial) out.push(skeletonHtml());
   }
   return out.join("");
+}
+
+/** A "nothing found" line (step 25): the apology, where the search got stuck, and up to four buttons. */
+function stuckHtml(m, live) {
+  const ui = m.ui ?? {};
+  const ways = live && ui.buttons?.length
+    ? `<div class="chips stuck-ways">${ui.buttons.map(b => `<button type="button" class="chip" data-action="adjust" data-adjust="${esc(b.action)}" data-value="${esc(b.value ?? "")}">${esc(b.label)}</button>`).join("")}</div>` : "";
+  return `<p>${esc(m.text ?? "")}</p>${ui.detail ? `<p class="small muted stuck-detail">${esc(ui.detail)}</p>` : ""}${ways}`;
+}
+/** A tap on one of those buttons: it shows as the shopper's own line, the brief changes on the server, the search runs again. */
+async function adjustSearch(target) {
+  const s = state.session;
+  if (s.running || state.sending) return;
+  const label = target.textContent.trim();
+  state.pendingText = label; s.running = true;
+  renderSessionView();
+  try {
+    await api(`/api/sessions/${s.id}/adjust`, { method: "POST", body: { action: target.dataset.adjust, value: target.dataset.value || undefined } });
+    state.pendingText = null;
+    s.thread.push({ role: "user", text: label });
+    renderSessionView();
+    listen(s.id);
+  } catch (error) {
+    state.pendingText = null; s.running = false;
+    renderSessionView();
+    toast(error.message);
+  }
 }
 
 /** The partial set as the results section, its Choose buttons waiting. */
@@ -1619,6 +1781,7 @@ function renderSessionView({ scroll = "end" } = {}) {
       </header>
       <div class="brief-bar">${briefChips(a, s.timing)}</div>
       <div class="thread" id="thread">${threadHtml(seen, pendingBefore)}</div>
+      ${boxBarHtml()}
       ${cardDraftHtml()}
       ${greetingHtml()}
       <div id="thread-end"></div>
@@ -1632,6 +1795,7 @@ function renderSessionView({ scroll = "end" } = {}) {
   // Replacing the page can pull the scroll up for a moment; put it back where it was before any scrolling below.
   if (onScreen && Math.abs(window.scrollY - scrollBefore) > 0) window.scrollTo({ top: scrollBefore, behavior: "instant" });
   syncGiftBox();
+  paintFrames();
   markShown();
   const ask = document.getElementById("ask-form");
   if (ask) syncControls(ask);
@@ -1715,13 +1879,13 @@ function listen(id) {
         const live = document.getElementById("results-live");
         if (live) markNewPicks(live);
         state.pickKeys = new Set();
-        document.querySelectorAll("#drawer [data-finishing]").forEach(b => { b.disabled = isChosen(b.dataset.item); b.removeAttribute("title"); b.removeAttribute("data-finishing"); });
+        document.querySelectorAll("#drawer [data-finishing]").forEach(b => { b.disabled = boxFixedNow(); b.removeAttribute("title"); b.removeAttribute("data-finishing"); });
         return;
       }
       adoptSession(session);
       if (session.greeting && event.changed?.message) {
         // New words from the concierge; the picture and From line the shopper picked stay.
-        if (!state.greeting || !state.greeting.edited) state.greeting = withFrom({ ...session.greeting, card: state.greeting?.card ?? session.greeting.card, from: state.greeting?.from ?? session.greeting.from, agentText: session.greeting.text, edited: false });
+        if (!state.greeting || !state.greeting.edited) state.greeting = withFrom({ ...session.greeting, card: state.greeting?.card ?? session.greeting.card, frame: state.greeting ? state.greeting.frame ?? null : session.greeting.frame ?? null, sticker: state.greeting ? state.greeting.sticker ?? null : session.greeting.sticker ?? null, from: state.greeting?.from ?? session.greeting.from, agentText: session.greeting.text, edited: false });
         else state.greeting.agentText = session.greeting.text;
       }
       state.progress = [];
@@ -1817,11 +1981,11 @@ let recognition = null;
 const MIC_IDLE_MS = 6000;
 const micState = { base: "", idle: 0 };
 const MIC_ERRORS = {
-  "no-speech": "Didn't catch that. Try again.",
-  "audio-capture": "No microphone found.",
-  network: "Voice input needs an internet connection.",
-  "not-allowed": "Microphone access was not allowed.",
-  "service-not-allowed": "Microphone access was not allowed."
+  "no-speech": "I'm sorry, I didn't catch that. Please try again.",
+  "audio-capture": "I'm sorry, I couldn't find a microphone. You can type instead.",
+  network: "I'm sorry, voice input needs an internet connection. You can type instead.",
+  "not-allowed": "I'm sorry, this page isn't allowed to use the microphone. You can type instead.",
+  "service-not-allowed": "I'm sorry, this page isn't allowed to use the microphone. You can type instead."
 };
 
 /** Button, placeholder and the hidden spoken status follow whether a recogniser is listening. */
@@ -1890,7 +2054,7 @@ function toggleMic() {
   catch {
     recognition = null;
     showMic(false);
-    return toast("Voice input could not start. Try again.");
+    return toast("I'm sorry, voice input couldn't start. Please try again, or type instead.");
   }
   showMic(true);
   micStatus("Listening");
@@ -1933,7 +2097,7 @@ async function openDetails(itemId) {
     ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
     ${extra}
     <div class="sheet-foot">
-      <button type="button" class="btn yellow small" data-action="choose" data-item="${p.id}" ${chooseAttrs(isChosen(p.id))}>${isChosen(p.id) ? "Chosen" : "Choose this gift"}</button>
+      ${boxButton(p, "btn yellow small")}
       <a class="btn ghost small" href="${esc(p.url)}" target="_blank" rel="noreferrer">View at Walmart</a>
       <a class="btn ghost small" href="${esc(p.addToCartUrl)}" target="_blank" rel="noreferrer">Add to cart</a>
     </div>
@@ -1964,50 +2128,65 @@ function startGreeting() {
 /** Draw the finished card: picture, words, the From line and the Walmart mark. */
 function renderCard() {
   const g = state.greeting;
-  return drawCard({ file: cardFile(g), text: document.getElementById("greeting-input").value, from: g.from });
+  return drawCard({ file: cardFile(g), text: document.getElementById("greeting-input").value, from: g.from, textTop: cardTextTop(g), frame: frameByKey(g.frame), sticker: stickerByKey(g.sticker) });
 }
-/** The drawing itself, for the card being edited and for the saved cards on a preference card page alike. */
-async function drawCard({ file, text, from }) {
-  from = (from ?? "").trim();
-  const W = 1080, H = 1440;
+const PAPER = "#f4efe6";  // shows around a card inside a thick frame (step 29)
+/**
+ * The drawing itself, for the card being edited and for the saved cards alike (download, copy, email, saved cards).
+ * The card face: picture; a thin border; the sticker set over the whole face; the words, the From line, the mark. With a
+ * thick frame (an image border with an opening, step 29) the whole face is drawn smaller inside the opening, on paper,
+ * clipped to it, and the frame goes on top. A frame or sticker picture that cannot load is left out (a thick frame that
+ * cannot load: the plain card at full size).
+ */
+async function drawCard({ file, text, from, textTop = CARD.defaultTextTop, frame = null, sticker = null }) {
+  const W = CARD.width, H = CARD.height;
   const canvas = Object.assign(document.createElement("canvas"), { width: W, height: H }), c = canvas.getContext("2d");
+  const thick = isThickFrame(frame) ? await loadImage(`/assets/cards/${frame.file}`).catch(() => null) : null;
+  const face = { file, text, from, textTop, frame: isThickFrame(frame) ? null : frame, sticker };
+  if (!thick) { await drawCardFace(c, face); return canvas; }
+  const f = frameFace(frame.opening);
+  c.fillStyle = PAPER; c.fillRect(0, 0, W, H);
+  c.save();
+  c.beginPath(); c.rect(f.clip.x * W, f.clip.y * H, f.clip.w * W, f.clip.h * H); c.clip();
+  c.translate(f.x * W, f.y * H); c.scale(f.w, f.h);
+  await drawCardFace(c, face);
+  c.restore();
+  c.drawImage(thick, 0, 0, W, H);
+  return canvas;
+}
+/** One card face at 1080x1440 on c (already placed and scaled for a thick frame). */
+async function drawCardFace(c, { file, text, from, textTop, frame, sticker }) {
+  from = (from ?? "").trim();
+  const W = CARD.width, H = CARD.height;
   const art = await new Promise((resolve, reject) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = reject; i.src = `/assets/cards/${file}`; });
   c.drawImage(art, 0, 0, W, H);
+  // The thin border (step 28) goes over the picture; then the sticker set over the whole face (step 29); both under the words.
+  await drawFrame(c, frame, { width: W, height: H }).catch(() => {});
+  if (sticker) { const img = await loadImage(`/assets/cards/${sticker.file}`).catch(() => null); if (img) c.drawImage(img, 0, 0, W, H); }
   c.fillStyle = "#001e60"; c.textAlign = "center"; c.textBaseline = "middle";
-  let size = 46, lines;
-  const wrap = () => {
-    c.font = `${size}px Georgia, serif`;
-    lines = [];
-    for (const paragraph of text.split("\n")) {
-      let line = "";
-      for (const word of paragraph.split(/\s+/)) {
-        const next = line ? `${line} ${word}` : word;
-        if (c.measureText(next).width > W * 0.8 && line) { lines.push(line); line = word; } else line = next;
-      }
-      lines.push(line);
-    }
-  };
-  // With a From line the words sit a little higher and in a little less room.
-  // Below where the pictures leave the paper blank; with a From line, a little less room.
-  const room = from ? 0.2 : 0.23, middle = from ? 0.74 : 0.75;
-  for (wrap(); lines.length * size * 1.42 > H * room && size > 22; size -= 2, wrap());
-  const top = H * middle - (lines.length * size * 1.42) / 2;
-  lines.forEach((line, i) => c.fillText(line, W / 2, top + size * 0.7 + i * size * 1.42));
-  if (from) { c.font = `italic ${Math.min(40, size)}px Georgia, serif`; c.fillText(from, W / 2, H * 0.88, W * 0.8); }
+  // The words: in the card's own zone, from its textTop down to above the From line (web/card-layout.js, step 24).
+  const layout = cardTextLayout({ text, hasFrom: Boolean(from), textTop, measure: measureCardText, stickers: Boolean(sticker) });
+  c.font = cardFontFor(layout.size);
+  layout.lines.forEach((line, i) => c.fillText(line, W / 2, layout.top + i * layout.lineHeight + layout.lineHeight / 2));
+  if (from) {
+    // Step 29: as large as fits its width (narrower beside stickers), 24 at the least; squeezed only past that.
+    const line = fromLayoutFor(from, layout.size, sticker);
+    c.font = fromFontFor(line.size);
+    c.fillText(from, W / 2, H * CARD.fromY, line.maxWidth);
+  }
   // The mark: six rounded rays and the wordmark.
   const cx = W / 2 - 70, cy = H * 0.937;
   c.fillStyle = "#ffc220";
   for (let k = 0; k < 6; k++) { c.save(); c.translate(cx, cy); c.rotate((k * Math.PI) / 3); c.beginPath(); c.roundRect(-3.5, -22, 7, 15, 3.5); c.fill(); c.restore(); }
   c.fillStyle = "#0053e2"; c.font = "800 40px 'Segoe UI', Arial, sans-serif"; c.textAlign = "left";
   c.fillText("Walmart", cx + 32, cy + 2);
-  return canvas;
 }
 async function downloadGreeting() {
   const canvas = await renderCard();
   Object.assign(document.createElement("a"), { href: canvas.toDataURL("image/png"), download: `gift-card-${state.greeting.card ?? cardArt(state.greeting.occasion)}.png` }).click();
 }
 /** A saved card ({ card, occasion, text, from }) drawn as on the card editor. */
-const drawSaved = c => drawCard({ file: cardFile(c), text: c.text, from: c.from });
+const drawSaved = c => drawCard({ file: cardFile(c), text: c.text, from: c.from, textTop: cardTextTop(c), frame: frameByKey(c.frame), sticker: stickerByKey(c.sticker) });
 /** Put the finished card on the clipboard as a picture. Returns false where the browser does not allow it. */
 async function copyCardPicture() {
   try {
@@ -2612,7 +2791,7 @@ async function renderRoute(seq, { scrollFirst = false } = {}) {
     else { applyTheme(seasonOccasion()); state.session = null; await renderHome(); }
   } catch (error) {
     if (seq !== routeSeq) return;  // the shopper has already moved on to another page
-    app.innerHTML = `<div class="page"><div class="panel"><p>${esc(error.status === 404 ? "We couldn't find that." : error.message)}</p><p style="margin-top:12px"><a class="btn ghost small" href="#/gifts">Back to your gifts</a></p></div></div>`;
+    app.innerHTML = `<div class="page"><div class="panel"><p>${esc(error.status === 404 ? "I'm sorry, I couldn't find that." : error.message)}</p><p style="margin-top:12px"><a class="btn ghost small" href="#/gifts">Back to your gifts</a></p></div></div>`;
   } finally {
     markShown();  // whatever happened, a transition waiting for this page goes on
     if (!scrollFirst && seq === routeSeq) settle();
@@ -2791,15 +2970,17 @@ let boxSession = null;  // the chat the box was last drawn for, so it only rises
 function setGiftBox(which) {
   const box = document.getElementById("gift-box"), s = state.session;
   if (!box) return;
-  const n = s?.choice?.itemIds?.length ?? 0, name = rawName() && !rawName().startsWith("My ") ? rawName() : "";
+  // Step 26: the count shows as soon as a gift is in (the box stays open until Save closes it).
+  const n = s?.box?.items?.length ?? s?.choice?.itemIds?.length ?? 0, name = rawName() && !rawName().startsWith("My ") ? rawName() : "";
   const closed = which === "closed" && n > 0;
   box.dataset.state = closed ? "closed" : "open";
   const art = box.querySelector(".gift-box-art");
   if (art?.tagName === "IMG") art.src = `/assets/giftbox/box-${closed ? "closed" : "open"}.png`;
   const count = box.querySelector(".gift-box-count");
   count.textContent = String(n);
-  count.hidden = !closed;
-  box.setAttribute("aria-label", closed ? `Gift box, ${n} gift${n === 1 ? "" : "s"}${name ? ` for ${name}` : ""}` : "Gift box, empty");
+  count.hidden = n === 0;
+  const gifts = `${n} gift${n === 1 ? "" : "s"}${name ? ` for ${name}` : ""}`;
+  box.setAttribute("aria-label", !n ? "Gift box, empty" : closed ? `Gift box, ${gifts}, saved` : `Gift box, ${gifts}, not saved yet`);
 }
 /** Keep the box above the message box (16 px clear of its top edge). */
 function placeGiftBox() {
@@ -2815,7 +2996,7 @@ function syncGiftBox() {
   if (!wrap) return;
   const show = Boolean(s?.recommendations) && Boolean(app.querySelector(".chat-page"));
   if (!show) { closeBoxList({ focus: false }); wrap.hidden = true; boxSession = s?.id ?? null; return; }
-  if (!state.packing) setGiftBox(s.choice ? "closed" : "open");
+  if (!state.packing) setGiftBox(s.box ? (s.box.saved ? "closed" : "open") : s.choice ? "closed" : "open");
   else closeBoxList({ focus: false });
   const rising = wrap.hidden && boxSession === s.id && !reduceMotion();
   wrap.hidden = false;
@@ -2841,27 +3022,131 @@ function pressGiftBox() {
   if (state.packing) return;  // the gift is still flying in: nothing opens until it has landed
   openBoxList();
 }
-/** The chosen gifts: each as the picks show it, or as it was saved when the picks no longer include it. */
+/** The gifts in the box (step 26), as the server keeps them: added and not yet saved, or saved. */
 function boxItems() {
-  const s = state.session, choice = s?.choice;
-  if (!choice) return [];
-  const rec = s.recommendations ?? {};
-  const known = [rec.topPick?.product, ...(rec.alternatives ?? []).map(a => a?.product), ...(rec.bundles ?? []).flatMap(b => b?.items ?? []),
-    ...(rec.reserve?.singles ?? []).map(x => x?.product ?? x), ...(rec.reserve?.bundles ?? []).flatMap(b => b?.items ?? [])].filter(p => p && p.id != null);
-  return choice.itemIds.map((id, i) => {
-    const p = known.find(k => String(k.id) === String(id)), saved = choice.items?.[i] ?? {};
-    return { id: String(id), name: shortName(p?.name ?? saved.title ?? "A gift"), price: p?.price ?? saved.price ?? null, image: p?.thumbnail || p?.image || saved.image || null };
-  });
+  const s = state.session;
+  return (s?.box?.items ?? []).map(i => ({ id: String(i.itemId), name: shortName(i.title ?? "A gift"), price: i.price ?? null, image: i.image ?? null }));
+}
+const TICK = `<svg class="tick" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECKOUT_NOTE = "Demo checkout: no order is placed and nothing is charged.";
+/** "Total $64.20 of your $75 budget", or (over, which is the shopper's own choice) "Total $79.20, $4.20 over your $75 budget". */
+function boxTotalHtml(box) {
+  const budget = Number(box.budget ?? state.session?.answers?.budget) || null, total = Number(box.total) || 0;
+  if (!budget) return `<p class="gbl-total">Total ${money(total)}</p>`;
+  const over = Math.round((total - budget) * 100) / 100;
+  return over > 0 ? `<p class="gbl-total over">Total ${money(total)}, ${money(over)} over your ${shortMoney(budget)} budget</p>`
+    : `<p class="gbl-total">Total ${money(total)} of your ${shortMoney(budget)} budget</p>`;
 }
 function boxListHtml() {
-  const items = boxItems();
-  if (!items.length) return `<p class="gbl-empty">Nothing in the box yet. Choose a gift and it goes in here.</p>`;
+  const s = state.session, box = s?.box ?? { items: [] }, items = boxItems();
   const name = rawName() && !rawName().startsWith("My ") ? rawName() : "";
-  const total = Math.round(items.reduce((sum, i) => sum + (Number(i.price) || 0), 0) * 100) / 100;
-  return `<div class="gbl-head"><h2>In the box</h2>${name ? `<p class="muted small">For ${esc(name)}</p>` : ""}</div>
-    <ul class="gbl-items">${items.map(i => `<li data-item="${esc(i.id)}">${i.image ? `<img src="${esc(i.image)}" alt="" referrerpolicy="no-referrer">` : `<span class="gbl-blank"></span>`}<span class="gbl-name" title="${esc(i.name)}">${esc(i.name)}</span><strong>${i.price != null ? money(i.price) : ""}</strong></li>`).join("")}</ul>
-    ${items.length > 1 ? `<p class="gbl-total"><span>Total</span><strong>${money(total)}</strong></p>` : ""}
-    <button type="button" class="linkish gbl-see" data-action="box-see-card">See the card</button>`;
+  const head = `<div class="gbl-head"><h2>Your gift box</h2>${name ? `<p class="muted small">For ${esc(name)}</p>` : ""}</div>`;
+  if (!items.length) return `${head}<p class="gbl-empty">Your gift box is empty. Add a gift to begin.</p>`;
+  const fixed = Boolean(box.checkedOutAt), editing = state.boxEditing === s.id, editable = !fixed && (!box.saved || editing);
+  const busy = s.running || state.sending;
+  const rows = items.map(i => `<li data-item="${esc(i.id)}">${i.image ? `<img src="${esc(i.image)}" alt="" referrerpolicy="no-referrer">` : `<span class="gbl-blank"></span>`}<span class="gbl-name" title="${esc(i.name)}">${esc(i.name)}</span><strong>${i.price != null ? money(i.price) : ""}</strong>${editable
+    ? `<button type="button" class="gbl-remove" data-action="box-remove" data-item="${esc(i.id)}" aria-label="Remove ${esc(i.name)}" title="Remove ${esc(i.name)}">&times;</button>` : ""}</li>`).join("");
+  const note = `<p class="gbl-note">${CHECKOUT_NOTE}</p>`;
+  const actions = fixed
+    ? `<p class="gbl-checked">${TICK}<strong>Checked out</strong></p>${note}`
+    : box.saved && !editing
+      ? `<div class="gbl-actions"><button type="button" class="linkish" data-action="box-change">Change gifts</button><button type="button" class="btn yellow small" data-action="box-checkout" ${busy ? "disabled" : ""}>Check out</button></div>${note}`
+      : `<div class="gbl-actions"><button type="button" class="btn small" data-action="box-save" ${busy ? "disabled" : ""}>Save</button><button type="button" class="btn yellow small" data-action="box-checkout" ${busy ? "disabled" : ""}>Check out</button></div>${note}`;
+  return `${head}<ul class="gbl-items">${rows}</ul>${boxTotalHtml(box)}${actions}
+    ${box.saved ? `<button type="button" class="linkish gbl-see" data-action="box-see-card">See the card</button>` : ""}`;
+}
+/** The slim bar under the results (step 26): "3 gifts in your box · $64.20  [Save]", while the box holds unsaved gifts. */
+function boxBarHtml() {
+  const s = state.session, box = s?.box, n = box?.items?.length ?? 0;
+  const show = n > 0 && !box.saved && !box.checkedOutAt && Boolean(s.recommendations);
+  return `<div id="box-bar" class="box-bar" ${show ? "" : "hidden"}><span><strong>${n} gift${n === 1 ? "" : "s"} in your box</strong> · ${money(box?.total ?? 0)}</span>
+    <button type="button" class="btn small" data-action="box-save" ${s?.running || state.sending ? "disabled" : ""}>Save</button></div>`;
+}
+/** A changed box: the buttons on the picks, the bar and the corner box follow it in place (nothing else is redrawn). */
+function adoptBox(box) {
+  const s = state.session;
+  s.box = box;
+  for (const b of document.querySelectorAll('[data-action="choose"][data-item]')) {
+    const inside = inBox(b.dataset.item);
+    b.classList.toggle("in-box", inside);
+    b.setAttribute("aria-pressed", String(inside));
+    b.textContent = inside ? "In your box" : "Add to gift box";
+    if (inside) b.title = "Press again to take it out of the box"; else b.removeAttribute("title");
+  }
+  for (const b of document.querySelectorAll('#results-live [data-action="choose-bundle"][data-bundle]')) {
+    const bundle = s.recommendations?.bundles?.[Number(b.dataset.bundle)], inside = Boolean(bundle && bundleChosen(bundle));
+    b.disabled = inside || boxFixedNow();
+    b.textContent = inside ? "In your box" : "Choose this bundle";
+  }
+  const bar = document.getElementById("box-bar");
+  if (bar) bar.outerHTML = boxBarHtml();
+  if (!state.packing) setGiftBox(box.saved ? "closed" : "open");
+  refreshBoxList();
+}
+/** Pictures fly into the open box; it stays open and counts them. */
+function flyIntoBox(flights) {
+  const wrap = document.getElementById("gift-box-wrap"), box = document.getElementById("gift-box");
+  if (reduceMotion() || !wrap || wrap.hidden || !flights.length) return;
+  currentPack?.finish();
+  const pack = currentPack = packIntoBox({ box, items: flights, open: () => setGiftBox("open"), close: () => setGiftBox("open"), closed: null,
+    caption: () => { const words = document.getElementById("gift-box-words"); words.textContent = "Added to your box"; return words; } });
+  pack.done.then(() => { if (currentPack === pack) currentPack = null; });
+}
+async function toggleBoxItem(itemId, button) {
+  const s = state.session;
+  if (boxFixedNow()) return;
+  if (inBox(itemId)) return removeFromBox(itemId);
+  const flights = packFlights({ itemId }, button);
+  const { box } = await api(`/api/sessions/${s.id}/box`, { method: "POST", body: { itemId } });
+  if (state.session?.id !== s.id) return;
+  if (button?.closest("dialog")) button.closest("dialog").close();
+  adoptBox(box);
+  flyIntoBox(flights);
+}
+async function addBundleToBox(index, button) {
+  const s = state.session;
+  if (boxFixedNow()) return;
+  const flights = packFlights({ bundleIndex: index }, button);
+  const { box } = await api(`/api/sessions/${s.id}/box`, { method: "POST", body: { bundleIndex: index } });
+  if (state.session?.id !== s.id) return;
+  adoptBox(box);
+  flyIntoBox(flights);
+}
+async function removeFromBox(itemId) {
+  const s = state.session;
+  const { box } = await api(`/api/sessions/${s.id}/box/${encodeURIComponent(itemId)}`, { method: "DELETE" });
+  if (state.session?.id !== s.id) return;
+  adoptBox(box);
+  // Focus stays in the list when the remove button it was on has gone.
+  const list = document.getElementById("gift-box-list");
+  if (list && !list.hidden && !list.contains(document.activeElement)) list.focus({ preventScroll: true });
+}
+/** After Save or Check out: the box closes, and the card stage comes in with "You chose …". */
+function afterSave(session, message) {
+  adoptSession(session);
+  ensureGreeting();
+  state.boxEditing = null;
+  renderSessionView({ scroll: "card-draft" });
+  const box = document.getElementById("gift-box");
+  if (box && !reduceMotion()) box.animate([{ transform: "scale(0.9)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 320, easing: ease("pop") });
+  toast(message);
+  if (session.running) listen(session.id);
+}
+async function saveBox() {
+  const s = state.session;
+  if (s.running || state.sending) return;
+  if (!s.box?.items?.length) return toast("I'm sorry, the box is empty, so there's nothing to save yet. Add a gift to begin.");
+  const { session } = await api(`/api/sessions/${s.id}/box/save`, { method: "POST", body: {} });
+  if (state.session?.id !== s.id) return;
+  closeBoxList({ focus: false });
+  afterSave(session, "Lovely choice! Your card is ready below.");
+}
+async function checkoutBox() {
+  const s = state.session;
+  if (s.running || state.sending || boxFixedNow()) return;
+  const { session } = await api(`/api/sessions/${s.id}/checkout`, { method: "POST", body: {} });
+  if (state.session?.id !== s.id) return;
+  afterSave(session, "Checked out. Now for the card.");
 }
 function openBoxList() {
   const list = document.getElementById("gift-box-list"), box = document.getElementById("gift-box");
@@ -2894,7 +3179,7 @@ function placeBoxList() {
   list.style.right = `${Math.round(vw - r.left + 12)}px`;
   list.style.bottom = `${Math.round(vh - r.bottom)}px`;
   list.style.width = `${Math.round(Math.min(280, vw - r.width - 36))}px`;
-  list.style.maxHeight = `${Math.round(Math.min(320, r.bottom - 12))}px`;
+  list.style.maxHeight = `${Math.round(Math.min(420, r.bottom - 12))}px`;
 }
 /** A changed choice (or a replay) shows at once in an open list; focus stays where it was. */
 function refreshBoxList() {
@@ -2937,17 +3222,20 @@ let currentPack = null;  // the gift flying into the box (step 18), so leaving t
  * The pictures that fly into the box: each chosen product's thumbnail from where it shows on the chosen card (at most
  * five; more travel with the fifth). One that cannot be seen there (a closed bundle) sets off from the card's centre.
  */
-function packFlights(body) {
+function packFlights(body, pressed = null) {
   const rec = state.session?.recommendations;
   if (!rec) return [];
   let products = [], button = null;
+  // The button pressed, when it is on the results (a press in the details drawer flies from the gift's own card).
+  const own = pressed && pressed.closest?.("#results-live") ? pressed : null;
   if (body.bundleIndex != null) {
-    products = rec.bundles?.[body.bundleIndex]?.items ?? [];
-    button = document.querySelector(`#results-live [data-action="choose-bundle"][data-bundle="${Number(body.bundleIndex)}"]`);
+    // Only the items not already in the box fly (step 26).
+    products = (rec.bundles?.[body.bundleIndex]?.items ?? []).filter(p => !inBox(p.id) || !state.session.box);
+    button = own ?? document.querySelector(`#results-live [data-action="choose-bundle"][data-bundle="${Number(body.bundleIndex)}"]`);
   } else {
     const id = String(body.itemId);
-    products = [rec.topPick?.product, ...(rec.alternatives ?? []).map(a => a.product)].filter(p => p && String(p.id) === id).slice(0, 1);
-    button = document.querySelector(`#results-live [data-action="choose"][data-item="${CSS.escape(id)}"]`);
+    products = [rec.topPick?.product, ...(rec.alternatives ?? []).map(a => a.product), ...(rec.bundles ?? []).flatMap(b => b.items)].filter(p => p && String(p.id) === id).slice(0, 1);
+    button = own ?? document.querySelector(`#results-live [data-action="choose"][data-item="${CSS.escape(id)}"]`);
   }
   const card = button?.closest(".top-choice, .bundle-card, .alt-row, .door") ?? null;
   const c = card?.getBoundingClientRect();
@@ -2966,7 +3254,7 @@ function packFlights(body) {
 async function saveGreeting({ quiet = false } = {}) {
   const s = state.session, g = state.greeting;
   const text = document.getElementById("greeting-input").value;
-  const { greeting } = await api(`/api/sessions/${s.id}/greeting`, { method: "POST", body: { text, cardKey: g.card, from: g.from ?? "",
+  const { greeting } = await api(`/api/sessions/${s.id}/greeting`, { method: "POST", body: { text, cardKey: g.card, frame: g.frame ?? null, sticker: g.sticker ?? null, from: g.from ?? "",
     style: String(g.card ?? "").endsWith("-minimal") ? "minimal" : "warm", occasion: g.occasion, rememberStyle: document.getElementById("greeting-remember").checked } });
   if (state.session?.id !== s.id) return;
   state.greeting = withFrom({ ...greeting, agentText: g.agentText, edited: true });
@@ -3017,6 +3305,7 @@ document.addEventListener("click", async event => {
     else if (action === "details") openDetails(target.dataset.item);
     else if (action === "door") { state.door = target.dataset.side === state.door && state.door !== "both" ? "both" : target.dataset.side; renderSessionView({ scroll: false }); }
     else if (action === "quick") sendMessage({ text: target.dataset.text });
+    else if (action === "adjust") await adjustSearch(target);
     else if (action === "mic") toggleMic();
     else if (action === "clear-photo") { state.attachment = null; renderSessionView({ scroll: false }); }
     else if (action === "write-message") startGreeting();
@@ -3035,9 +3324,13 @@ document.addEventListener("click", async event => {
       target.setAttribute("aria-expanded", String(open)); target.textContent = open ? "Hide items" : "See what's inside";
       target.closest(".bundle-card").querySelector(".bundle-inside").hidden = !open;
     }
-    else if (action === "choose" || action === "choose-bundle") {
-      await chooseGift(action === "choose" ? { itemId: target.dataset.item } : { bundleIndex: Number(target.dataset.bundle) });
-    }
+    // Step 26: a gift goes into the box (or, pressed again, comes out); a bundle puts all its items in. Nothing is saved yet.
+    else if (action === "choose") await toggleBoxItem(target.dataset.item, target);
+    else if (action === "choose-bundle") await addBundleToBox(Number(target.dataset.bundle), target);
+    else if (action === "box-remove") await removeFromBox(target.dataset.item);
+    else if (action === "box-save") await saveBox();
+    else if (action === "box-checkout") await checkoutBox();
+    else if (action === "box-change") { state.boxEditing = s?.id ?? null; refreshBoxList(); }
     else if (action === "confirm-card") {
       await api(`/api/recipients/${target.dataset.recipient}/confirm`, { method: "POST" });
       toast("Preference card saved.");
@@ -3047,6 +3340,8 @@ document.addEventListener("click", async event => {
       await api(`/api/entries/${target.dataset.entry}`, { method: "PATCH", body: { status: action === "entry-keep" ? "active" : "removed" } });
       if (s) await loadSession(s.id, { scroll: false }); else if (location.hash.startsWith("#/me")) renderMyData(); else renderRecipient(state.recipient.id);
     }
+    else if (action === "greeting-sticker") { state.greeting.sticker = target.dataset.sticker || null; if (state.greeting.sentAt || state.greeting.sentBefore) state.greeting.changedSinceSent = true; renderSessionView({ scroll: false }); }
+    else if (action === "greeting-frame") { state.greeting.frame = target.dataset.frame || null; if (state.greeting.sentAt || state.greeting.sentBefore) state.greeting.changedSinceSent = true; renderSessionView({ scroll: false }); }
     else if (action === "greeting-card") { state.greeting.card = target.dataset.card; if (state.greeting.sentAt || state.greeting.sentBefore) state.greeting.changedSinceSent = true; renderSessionView({ scroll: false }); }
     else if (action === "greeting-wording") {
       const g = state.greeting;
@@ -3111,7 +3406,7 @@ document.addEventListener("change", async event => {
 document.addEventListener("input", event => {
   const el = event.target;
   if (el.id === "greeting-input") {
-    const preview = document.getElementById("greeting-text"); preview.textContent = el.value; preview.style.cssText = cardFont(el.value);
+    updatePreviewText();
     state.greeting.text = el.value; state.greeting.edited = true;
     document.querySelectorAll('[data-action="greeting-wording"]').forEach(c => c.setAttribute("aria-pressed", "false"));
     cardChanged();
@@ -3119,8 +3414,8 @@ document.addEventListener("input", event => {
   else if (el.id === "greeting-from") {
     // The From line shows on the card as it is typed; empty means none.
     state.greeting.from = el.value;
-    document.getElementById("greeting-from-line").textContent = el.value;
     document.getElementById("greeting-preview").classList.toggle("has-from", Boolean(el.value.trim()));
+    updatePreviewText();  // a From line changes the words' zone (step 24)
     cardChanged();
   }
   else if (el.id === "greeting-to") cardChanged();
@@ -3161,7 +3456,12 @@ state.stories = stories.stories;
 state.user = me.user; state.agent = me.agent; state.questionnaire = questionnaire; state.fields = fields.fields; state.backgrounds = themes.backgrounds;
 state.cardStyles = themes.cardStyles ?? [];
 state.greetingCards = themes.greetingCards ?? [];
+state.frames = themes.frames ?? [];  // the card borders (steps 28 and 29)
+state.stickers = themes.stickers ?? [];  // the sticker sets (step 29)
 takeSeason(me);
+// The public demo (step 12): a line on privacy in the footer.
+state.publicMode = Boolean(me.publicMode);
+if (state.publicMode) document.querySelector(".site-footer")?.insertAdjacentHTML("beforeend", "<p class=\"footer-privacy\">This is a demo. Its data is cleared whenever the app restarts or is updated, and you can delete yours at any time in My data.</p>");
 // Back from Google's consent page (step 23): say how it went, once, and take the mark off the address.
 const mailResult = new URLSearchParams(location.search).get("mail");
 if (mailResult) {

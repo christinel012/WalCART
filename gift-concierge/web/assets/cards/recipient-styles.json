@@ -42,6 +42,54 @@
       "label": "Cinema",
       "group": "Movie night",
       "ink": "light"
+    },
+    {
+      "key": "art-great-wave",
+      "label": "Great wave",
+      "group": "Art",
+      "ink": "light"
+    },
+    {
+      "key": "art-starry-sky",
+      "label": "Starry sky",
+      "group": "Art",
+      "ink": "light"
+    },
+    {
+      "key": "art-sunflowers",
+      "label": "Sunflowers",
+      "group": "Art",
+      "ink": "dark"
+    },
+    {
+      "key": "art-water-lilies",
+      "label": "Water lilies",
+      "group": "Art",
+      "ink": "light"
+    },
+    {
+      "key": "cute-cat",
+      "label": "Cat",
+      "group": "Cute",
+      "ink": "dark"
+    },
+    {
+      "key": "cute-dog",
+      "label": "Dog",
+      "group": "Cute",
+      "ink": "dark"
+    },
+    {
+      "key": "cute-owl",
+      "label": "Owl",
+      "group": "Cute",
+      "ink": "light"
+    },
+    {
+      "key": "cute-panda",
+      "label": "Panda",
+      "group": "Cute",
+      "ink": "dark"
     }
   ]
 }

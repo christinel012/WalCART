@@ -10,8 +10,24 @@ if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
 
 const fromRoot = value => (value ? path.resolve(ROOT, value) : "");
 
+const flag = value => /^(1|true|yes)$/i.test(String(value ?? "").trim());
+const number = (value, fallback) => (Number.isFinite(Number(value)) && String(value ?? "").trim() !== "" ? Number(value) : fallback);
+
 export const config = {
   port: Number(process.env.PORT || 8790),
+  // Step 12: where to listen (0.0.0.0 in the container) and the secret that signs cookies (from the environment online, so a
+  // restart, which empties the database, does not sign everyone out).
+  host: process.env.HOST || "127.0.0.1",
+  cookieSecret: (process.env.COOKIE_SECRET || "").trim() || null,
+  // The public demo (step 12): every sign-in a new account, the whole site behind ACCESS_CODE, daily caps, no indexing.
+  publicMode: flag(process.env.PUBLIC_MODE),
+  accessCode: (process.env.ACCESS_CODE || "").trim() || null,
+  caps: {
+    messagesPerAccountPerDay: number(process.env.CAP_MESSAGES_PER_ACCOUNT, 40),
+    claudeUsdPerDay: number(process.env.CAP_CLAUDE_USD_PER_DAY, 3),
+    walmartCallsPerDay: number(process.env.CAP_WALMART_CALLS_PER_DAY, 4500),
+    accountsPerIpPerHour: number(process.env.CAP_ACCOUNTS_PER_IP_HOUR, 30)
+  },
   // For checking the calendar's seasonal theme by hand: a fixed "today" (YYYY-MM-DD). Unset: today in Pacific time.
   today: process.env.TODAY || null,
   model: process.env.CLAUDE_MODEL || "claude-haiku-5-5",
@@ -33,7 +49,10 @@ export const config = {
   walmart: {
     consumerId: (process.env.WALMART_CONSUMER_ID || "").trim(),
     keyVersion: (process.env.WALMART_KEY_VERSION || "").trim(),
-    privateKeyFile: fromRoot(process.env.WALMART_PRIVATE_KEY_FILE || "")
+    privateKeyFile: fromRoot(process.env.WALMART_PRIVATE_KEY_FILE || ""),
+    // Or the key itself as PEM text (step 12; a secret given as an environment variable). A literal backslash-n may
+    // stand for each line break.
+    privateKey: (process.env.WALMART_PRIVATE_KEY || "").replace(/\\n/g, "\n").trim() || null
   },
   // True when the SDK can find a credential: an API key, an auth token, or an `ant auth login` profile.
   hasClaudeCredential: Boolean(

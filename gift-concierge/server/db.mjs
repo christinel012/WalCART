@@ -81,6 +81,9 @@ CREATE TABLE IF NOT EXISTS mail_accounts (
   provider TEXT NOT NULL, email TEXT, refresh_token_enc TEXT NOT NULL,
   connected_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+-- Step 12: the public demo's daily counts (Claude spend for the whole site; chat messages per account). Numbers only.
+CREATE TABLE IF NOT EXISTS site_spend (day TEXT PRIMARY KEY, usd REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS message_log (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, day TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mail_log (id INTEGER PRIMARY KEY, user_id INTEGER, session_id INTEGER, sent_at TEXT NOT NULL DEFAULT (datetime('now')), day TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS api_calls (day TEXT PRIMARY KEY, count INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -125,6 +128,16 @@ export function openDb(file) {
   addColumn(db, "users", "seasonal_theme", "INTEGER NOT NULL DEFAULT 1");
   // When a greeting card was sent (step 19). Only the time: the address is never stored.
   addColumn(db, "greeting_messages", "sent_at", "TEXT");
+  // The gift box (step 26): the gifts added and not yet saved ([{ itemId, bundle }], in the order added), and when the
+  // chat was checked out (a demonstration: no order is placed). A chat without box_json shows its saved choice.
+  addColumn(db, "gift_sessions", "box_json", "TEXT");
+  addColumn(db, "gift_sessions", "checked_out_at", "TEXT");
+  // Which mailbox sent a card (step 27): 'own' (the shopper's Gmail) or 'default' (the prototype's). Counts only.
+  addColumn(db, "mail_log", "sender", "TEXT");
+  // The greeting card's border (step 28): a key from web/assets/cards/frames.json; null means none.
+  addColumn(db, "greeting_messages", "frame", "TEXT");
+  // Its sticker set (step 29): a key from web/assets/cards/stickers.json; null means none.
+  addColumn(db, "greeting_messages", "sticker", "TEXT");
   return db;
 }
 

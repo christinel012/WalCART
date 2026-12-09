@@ -5,7 +5,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { cardForModel, giftHistory } from "./cards.mjs";
 import { interestLabel, modelBrief, searchTerm, shopperNotes } from "./brief.mjs";
 import { json, parse } from "./db.mjs";
-import { checkPartialEntry, runTool, saveRecommendations, toolDefinitions, usable, validatePresentation } from "./tools.mjs";
+import { checkPartialEntry, runTool, saveRecommendations, tallySearch, toolDefinitions, usable, validatePresentation } from "./tools.mjs";
 import { giftGuide } from "./research.mjs";
 
 export const SYSTEM_PROMPT = `You are the gift concierge inside a Walmart shopping prototype. A shopper has
@@ -116,7 +116,10 @@ Voice
   birthday"), sound pleased about a good find, and say something kind when they
   choose. One such touch per reply is enough.
 - Stay brief, and treat them with respect: their taste, their budget and their
-  time are theirs to decide. Write in plain English, without emojis.`;
+  time are theirs to decide. Write in plain English, without emojis.
+- When you have to tell the shopper you could not do something, apologise
+  warmly and plainly ("I'm sorry, ..."), take it on yourself rather than on
+  them, and offer one way forward.`;
 
 // Claude Haiku 5.5 list prices per million tokens, for prompts up to 100K tokens.
 const PRICE = { input: 0.10, output: 0.50, cacheWrite: 0.125, cacheRead: 0.01 };
@@ -369,6 +372,8 @@ export function recordUsage(db, sessionId, usage, model) {
   total.model = model;
   total.costUsd = Math.round(costUsd(total) * 1e6) / 1e6;
   db.prepare("UPDATE gift_sessions SET usage_json = ? WHERE id = ?").run(json(total), sessionId);
+  // The whole site's spend today (UTC), for the public demo's daily cap (step 12).
+  db.prepare("INSERT INTO site_spend (day, usd) VALUES (?, ?) ON CONFLICT(day) DO UPDATE SET usd = usd + excluded.usd").run(new Date().toISOString().slice(0, 10), costUsd(usage));
 }
 
 /** Keep a run's timing (numbers only) with the chat's usage, the latest ten runs. */
@@ -499,7 +504,7 @@ export async function fillReserveReasons({ db, session, version, client, model, 
 
 /** One search per interest (up to four) plus the shopper's own interest; the occasion when there are none. */
 const GENERIC_LEAF = new Set(["accessories", "other", "gifts", "general"]);
-function interestQueries(answers) {
+export function interestQueries(answers) {
   // name: how a reason says the interest. "Accessories" alone says little, so it keeps its group: "gaming accessories".
   const queries = (answers.interests ?? []).slice(0, 4).map(path => ({ label: interestLabel(path), query: searchTerm(path),
     name: path.includes("/") && GENERIC_LEAF.has(interestLabel(path).toLowerCase()) ? `${path.split("/")[0]} ${interestLabel(path)}` : interestLabel(path) }));
@@ -507,12 +512,12 @@ function interestQueries(answers) {
   if (!queries.length) queries.push({ label: answers.occasion, query: `${answers.occasion} gift ideas` });
   return queries;
 }
-const nameOfInterest = queries => label => queries.find(q => q.label === label)?.name ?? label;
-const score = p => (p.rating ?? 3.8) * Math.log10(10 + (p.reviews ?? 0)) + (p.soldByWalmart ? 0.3 : 0);
+export const nameOfInterest = queries => label => queries.find(q => q.label === label)?.name ?? label;
+export const score = p => (p.rating ?? 3.8) * Math.log10(10 + (p.reviews ?? 0)) + (p.soldByWalmart ? 0.3 : 0);
 const RULES_SEARCH = { sort: "bestseller", limit: 12 };
 
 /** Round-robin across interests so the picks are spread out. Entries are { item, label }. */
-function spread(pools, max = 12) {
+export function spread(pools, max = 12) {
   const ordered = [], used = new Set();
   const sorted = pools.map(pool => ({ ...pool, items: [...pool.items].sort((a, b) => score(b) - score(a)) }));
   for (let i = 0; ordered.length < max && i < 30; i++) {
@@ -540,8 +545,9 @@ export async function rulesSelection(ctx, { keep = null } = {}) {
     let found = [];
     try {
       const result = await ctx.walmart.search({ query: q.query, maxPrice, minPrice: Math.min(5, maxPrice / 4), ...RULES_SEARCH });
+      tallySearch(ctx, { products: result.products });
       found = usable(ctx, result.products).kept;
-    } catch (error) { ctx.emit({ type: "note", text: `Search failed: ${error.code ?? error.message}` }); }
+    } catch (error) { tallySearch(ctx, { error }); ctx.emit({ type: "note", text: `Search failed: ${error.code ?? error.message}` }); }
     ctx.remember(found, true);
     ctx.emit({ type: "found", query: q.query, count: found.length, thumbnails: found.slice(0, 4).map(p => p.thumbnail).filter(Boolean) });
     pools.push({ label: q.label, items: found });
@@ -783,7 +789,7 @@ async function nextPageEntries(ctx, queries, fits, enough) {
  * top pick, no item in two bundles, and the variety rules of composeBundles. When those leave too few items the set
  * stays below target rather than bend a rule. Titles and reasons say what each holds. Changes payload in place.
  */
-export async function topUpBundles(ctx, payload) {
+export async function topUpBundles(ctx, payload, { search = true } = {}) {
   const answers = ctx.session.answers, budget = ctx.budget(), queries = interestQueries(answers), targets = bundleTargets(answers);
   payload.bundles ??= [];
   payload.reserve ??= { singles: [], bundles: [] };
@@ -810,7 +816,7 @@ export async function topUpBundles(ctx, payload) {
     }
   };
   fill();
-  if (need()) {
+  if (need() && search) {
     await nextPageEntries(ctx, queries, fits, extra => extra.size >= need() * size * 2);
     fill();
   }

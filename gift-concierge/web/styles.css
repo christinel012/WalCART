@@ -383,6 +383,11 @@ a.metal-card:hover { transform: translateY(-3px); }
 .pic.tiny { width: 56px; height: 56px; flex: none; border: 1px solid var(--line); border-radius: 10px; }
 .price { font-size: 1.4rem; font-weight: 800; color: var(--navy); }
 .price del { font-size: 0.9rem; font-weight: 500; color: var(--muted); margin-left: 6px; }
+/* Step 25: a rescue pick a little over the budget says so beside its price. */
+.over-budget { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 700;
+  color: #7a4a00; background: #fff1d6; border: 1px solid #f2cf8a; vertical-align: middle; white-space: nowrap; }
+.msg.stuck .stuck-detail { margin-top: 6px; }
+.msg.stuck .stuck-ways { margin-top: 10px; }
 .headline { font-size: 1.12rem; font-weight: 700; color: var(--accent-ink); }
 .product-name { font-weight: 600; font-size: 0.95rem; }
 .reason { font-size: 0.95rem; }
@@ -468,23 +473,42 @@ dialog.sheet::backdrop { background: rgba(0, 20, 60, 0.35); }
 
 /* Greeting card */
 .card-editor { display: grid; grid-template-columns: minmax(220px, 300px) minmax(0, 1fr); gap: 22px; align-items: start; margin-top: 16px; }
-.greeting { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: #f6f1e7 center / cover; box-shadow: 0 12px 30px rgba(0,0,0,0.16); container-type: inline-size; }
-/* The words start where every card's picture leaves the paper blank (the general cards' pictures reach a little lower). */
-.greeting-text { position: absolute; left: 9%; right: 9%; top: 63.5%; bottom: 13%; display: grid; place-items: center; text-align: center; color: var(--navy);
-  font-family: Georgia, "Times New Roman", serif; font-size: 4.4cqw; line-height: 1.42; white-space: pre-wrap; overflow: hidden; }
+.greeting { position: relative; aspect-ratio: 3 / 4; border-radius: 10px; overflow: hidden; background: #f6f1e7; box-shadow: 0 12px 30px rgba(0,0,0,0.16); }
+/* Step 29: the card face is its own container (its words are sized in cqw of the face), placed in a clip box: the whole
+   card normally; with a thick frame, the frame's opening, on paper, with the frame picture on top. */
+.greeting.thick { background: #f4efe6; }
+.greeting-clip { position: absolute; overflow: hidden; }
+.greeting-face { position: absolute; background: #f6f1e7 center / cover; container-type: inline-size; }
+.greeting-thick { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+/* Step 24: the words' lines, size and top come from web/card-layout.js (the same numbers the drawn card uses); the box
+   only places them: 84% wide, centred, one line per layout line. */
+.greeting-text { position: absolute; left: 8%; right: 8%; top: 64%; text-align: center; color: var(--navy);
+  font-family: Georgia, "Times New Roman", serif; font-size: 4.26cqw; line-height: 1.42; white-space: pre; }
 .greeting-mark { position: absolute; left: 0; right: 0; bottom: 4.2%; display: flex; justify-content: center; align-items: center; gap: 1.6cqw; color: var(--blue); font-weight: 800; font-size: 3.6cqw; letter-spacing: -0.02em; }
 .greeting-mark .spark { width: 4.6cqw; height: 4.6cqw; }
 #card-draft, #greeting-panel { margin-top: 14px; scroll-margin-top: 80px; }
 .art-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 4px; max-width: 300px; }
 .card-group-name { display: block; margin-top: 8px; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 /* The From line: under the words, above the mark, a little smaller and in italics. The words move up to make room. */
-.greeting-from { position: absolute; left: 9%; right: 9%; bottom: 10.3%; text-align: center; color: var(--navy); font-family: Georgia, "Times New Roman", serif;
-  font-style: italic; font-size: 3.5cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The From line (step 29): its middle at 0.88 of the face as in the drawing; its size, width and any squeeze are set by
+   app.js from the same rule the drawing uses (web/card-layout.js fromLineLayout). */
+.greeting-from { position: absolute; left: 8%; right: 8%; top: 88%; transform: translateY(-50%); line-height: 1; display: flex; justify-content: center; text-align: center; color: var(--navy);
+  font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 3.7cqw; white-space: nowrap; }
+.greeting-from span { display: block; flex: none; transform-origin: 50% 50%; }
 .greeting:not(.has-from) .greeting-from { display: none; }
-.greeting.has-from .greeting-text { top: 63.5%; bottom: 16.5%; }
 .art { aspect-ratio: 3 / 4; border-radius: 8px; border: 2px solid transparent; background: #f3efe6 center top / cover; padding: 0; box-shadow: 0 0 0 1px var(--line); transition: transform 0.12s ease, border-color 0.12s ease; }
 .art:hover { transform: translateY(-2px); border-color: #b9c9ef; }
 .art[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 2px var(--soft-blue); }
+/* Step 28: the border, drawn on a canvas over the picture and under the words (the same drawing as the finished card). */
+.greeting-frame { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.frame-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(50px, 1fr)); gap: 6px; margin-top: 4px; max-width: 336px; }
+.frame-swatch { aspect-ratio: 3 / 4; border-radius: 8px; border: 2px solid transparent; background: #faf7f0; padding: 0; overflow: hidden; cursor: pointer;
+  box-shadow: 0 0 0 1px var(--line); transition: transform 0.12s ease, border-color 0.12s ease; display: grid; place-items: center; }
+.frame-swatch canvas, .frame-swatch img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.sticker-swatch { background: #f4efe6; }
+.frame-swatch.none span { font-size: 0.78rem; font-weight: 600; color: var(--muted); }
+.frame-swatch:hover { transform: translateY(-2px); border-color: #b9c9ef; }
+.frame-swatch[aria-pressed="true"] { border-color: var(--blue); box-shadow: 0 0 0 2px var(--soft-blue); }
 .email-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .email-row input { flex: 1 1 220px; max-width: 320px; padding: 8px 13px; border-radius: 999px; }
 /* A story's made-up send: the button becomes "Sent" (display only) and a line under the row says where it went. */
@@ -521,7 +545,7 @@ dialog.sheet::backdrop { background: rgba(0, 20, 60, 0.35); }
    The WalCART banner and the Gifting link are the two ways into the concierge. */
 body.landing .site-footer { display: none; }
 .wm { background: #fff; min-height: 100vh; color: #2e2f32; font-size: 14px; }
-.wm svg:not(.spark):not(.wm-gift) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wm svg:not(.spark):not(.wm-art) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .wm-top { background: var(--blue); color: #fff; display: flex; align-items: center; gap: clamp(8px, 1.4vw, 20px); padding: 10px clamp(12px, 2.4vw, 36px); position: sticky; top: 0; z-index: 20; }
 .wm-logo { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; flex: none; }
 .wm-logo:hover { background: var(--blue-deep); }
@@ -568,25 +592,38 @@ body.landing .site-footer { display: none; }
 .wm-join { align-self: flex-start; margin-top: 12px; background: var(--yellow); color: var(--navy); font-weight: 700; padding: 9px 20px; border-radius: 999px; }
 .wm-plus { position: absolute; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 6px; font-size: 44px; font-weight: 800; color: #fff; opacity: 0.95; }
 .wm-plus .spark { width: 46px; height: 46px; }
-.wm-banner { position: relative; overflow: hidden; display: grid; grid-template-columns: auto minmax(150px, 0.8fr) minmax(0, 1.5fr) auto; align-items: center; gap: clamp(12px, 2vw, 30px);
-  padding: clamp(14px, 1.8vw, 24px) clamp(18px, 3vw, 44px); border-radius: 14px; text-decoration: none; color: var(--navy);
-  background: linear-gradient(100deg, #e4efff 0%, #f4f8ff 46%, #dbe8ff 100%); border: 1px solid #cddfff; transition: box-shadow 0.2s ease, transform 0.2s ease; }
+/* Entry banner: brand and gift box | headline and three points | button. Sizes follow the banner's own width (cqw). */
+.wm-banner { position: relative; overflow: hidden; isolation: isolate; container-type: inline-size; display: grid; grid-template-columns: 40% 34% 26%; align-items: center;
+  border-radius: 12px; text-decoration: none; color: #082d70; transition: box-shadow 0.2s ease, transform 0.2s ease;
+  background: radial-gradient(ellipse at 20% 40%, #fff 0%, #fff0 48%), radial-gradient(ellipse at 48% 20%, #ffffffb0 0%, #fff0 60%),
+    linear-gradient(115deg, #e9f4ff 0%, #f0f4ff 38%, #d3e3ff 72%, #b6d1fa 100%); }
 .wm-banner:hover { box-shadow: 0 14px 36px rgba(0, 83, 226, 0.2); transform: translateY(-2px); }
-.wm-banner-brand { display: flex; align-items: center; gap: 12px; }
-.wm-banner-brand .spark { width: clamp(40px, 4.4vw, 62px); height: clamp(40px, 4.4vw, 62px); }
-.wm-banner-brand strong { display: block; font-size: clamp(28px, 3.2vw, 46px); line-height: 1; color: var(--blue); letter-spacing: -0.03em; font-weight: 800; }
-.wm-banner-brand em { font-style: normal; font-weight: 600; font-size: clamp(14px, 1.4vw, 19px); border-bottom: 4px solid var(--yellow); padding-bottom: 2px; }
-.wm-gift { width: 100%; max-height: 190px; }
-.wm-banner-copy { display: grid; gap: 6px; }
-.wm-banner-title { font-size: clamp(24px, 2.9vw, 42px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.08; }
-.wm-banner-title mark { white-space: nowrap; background: linear-gradient(180deg, transparent 52%, var(--yellow) 52%, var(--yellow) 92%, transparent 92%); color: inherit; padding: 0 6px; }
-.wm-banner-sub { font-size: clamp(15px, 1.5vw, 20px); }
-.wm-banner-points { display: flex; flex-wrap: wrap; gap: 6px 26px; margin-top: 8px; font-weight: 700; font-size: clamp(13px, 1.1vw, 15px); }
-.wm-banner-points span { display: inline-flex; align-items: center; gap: 7px; }
-.wm-banner-points svg { width: 24px; height: 24px; color: var(--blue); }
-.wm-banner-cta { background: var(--yellow); color: var(--navy); font-weight: 800; font-size: clamp(15px, 1.5vw, 20px); padding: clamp(12px, 1.4vw, 18px) clamp(18px, 2vw, 30px); border-radius: 999px; white-space: nowrap;
-  box-shadow: 0 6px 16px rgba(255, 194, 32, 0.55); transition: transform 0.15s ease; }
+.wm-banner-ribbon { position: absolute; bottom: 0; left: 0; width: 42%; height: 42%; object-fit: contain; object-position: left bottom; z-index: -1; }
+.wm-banner-left { position: relative; align-self: stretch; min-height: clamp(220px, 18.1cqw, 320px); }
+.wm-banner-brand { position: absolute; top: 12%; left: 7%; z-index: 3; display: flex; align-items: flex-start; gap: 8px; }
+.wm-banner-brand .spark { width: clamp(35px, 4.13cqw, 65px); height: clamp(35px, 4.13cqw, 65px); }
+.wm-banner-brand strong { display: block; font-size: clamp(27px, 3.15cqw, 55px); font-weight: 900; line-height: 1; letter-spacing: -1.5px; color: var(--blue); }
+.wm-banner-brand em { display: block; margin-top: 4px; font-style: normal; font-size: clamp(13px, 1.45cqw, 23px); font-weight: 700; white-space: nowrap; }
+.wm-banner-brand em i { color: var(--yellow); font-style: normal; }
+.wm-banner-brand b { display: block; width: 83%; height: 6px; margin-top: 8px; border-radius: 50%; background: var(--yellow); transform: rotate(-4deg); }
+.wm-banner-gift { position: absolute; right: 1%; bottom: 2%; width: 65%; height: min(95%, 17.2cqw); object-fit: contain; object-position: right bottom; filter: drop-shadow(0 10px 10px #214e8e30); }
+.wm-banner-copy { position: relative; z-index: 2; display: block; }
+.wm-banner-title { display: block; margin-bottom: 8px; font-size: clamp(25px, 3.3cqw, 56px); font-weight: 900; line-height: 1.08; letter-spacing: -1.3px; }
+.wm-banner-title mark { position: relative; isolation: isolate; white-space: nowrap; background: none; color: inherit; }
+.wm-banner-title mark::before { content: ""; position: absolute; inset: 12% -3px 0; z-index: -1; border-radius: 18% 12% 15% 10%; background: #ffd44c; transform: rotate(-3deg); }
+.wm-banner-sub { display: block; margin-bottom: 15px; font-size: clamp(13px, 1.6cqw, 25px); font-weight: 700; line-height: 1.25; }
+.wm-banner-points { display: grid; grid-template-columns: repeat(3, 1fr); }
+.wm-banner-points > span { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; border-right: 1px solid #adc6eb; }
+.wm-banner-points > span:last-child { border-right: none; }
+.wm-banner-points svg { width: clamp(27px, 3.1cqw, 48px); height: clamp(27px, 3.1cqw, 48px); }
+.wm-banner-points strong { font-size: clamp(11px, 1.29cqw, 20px); line-height: 1.2; font-weight: 800; }
+.wm-banner-right { position: relative; display: flex; justify-content: center; align-items: center; align-self: stretch; padding: 10px 9% 10px 5%; }
+.wm-banner-cta { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 100%; min-height: 78px; padding: 16px 10px;
+  border: 1px solid #fff0a6; border-radius: 60px; background: linear-gradient(135deg, #fff080 0%, #ffd943 35%, #ffc220 100%);
+  font-size: clamp(17px, 1.96cqw, 32px); line-height: 1.12; font-weight: 900; letter-spacing: -0.5px; white-space: nowrap; transition: transform 0.15s ease;
+  box-shadow: 0 0 24px #fff5b9, 0 0 12px #fff, 0 8px 18px #879bc63d, inset 0 2px 5px #ffffff80; }
 .wm-banner:hover .wm-banner-cta { transform: scale(1.04); }
+.wm-banner-bow { position: absolute; right: 7%; bottom: 6%; width: 42%; max-height: 43%; object-fit: contain; z-index: 3; }
 .wm-shelf-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
 .wm-shelf-head h2 { font-size: 22px; color: #2e2f32; }
 .wm-shelf-head p { color: #74767c; font-size: 14px; margin-top: 2px; }
@@ -618,14 +655,32 @@ body.landing .site-footer { display: none; }
 @media (max-width: 1100px) {
   .wm-how small, .wm-link small { display: none; }
   .wm-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wm-banner { grid-template-columns: auto 1fr; }
-  .wm-gift { display: none; }
-  .wm-banner-copy { grid-column: 1 / -1; }
-  .wm-banner-cta { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 760px) {
   .wm-how, .wm-link:not(.cart):not([href="#/gifts"]) { display: none; }
   .wm-cat.gifting { order: -1; }
+}
+/* Entry banner on a narrow page: brand and gift box beside the words, the button on its own row; on a phone one column. */
+@media (max-width: 900px) {
+  .wm-banner { grid-template-columns: 42% 58%; }
+  .wm-banner-ribbon { width: 30%; height: 84px; }
+  .wm-banner-left { min-height: 200px; }
+  .wm-banner-brand { top: 16px; }
+  .wm-banner-gift { height: min(62%, 30cqw); width: 70%; right: 4%; bottom: 4px; }
+  .wm-banner-copy { padding: 16px 5% 6px 0; }
+  .wm-banner-right { grid-column: 1 / -1; padding: 4px 5% 20px; }
+  .wm-banner-cta { flex-direction: row; gap: 0.3em; width: auto; min-width: min(340px, 78%); min-height: 56px; padding: 12px 26px; }
+  .wm-banner-bow { right: 3%; bottom: 10px; width: 15%; max-height: 64px; }
+}
+@media (max-width: 560px) {
+  .wm-banner { grid-template-columns: minmax(0, 1fr); }
+  .wm-banner-ribbon { top: 92px; bottom: auto; width: 50%; height: 56px; }
+  .wm-banner-left { min-height: 150px; }
+  .wm-banner-gift { height: 94%; width: 46%; }
+  .wm-banner-copy { padding: 10px 5% 8px; text-align: center; }
+  .wm-banner-right { padding: 8px 5% 22px; }
+  .wm-banner-cta { min-width: 0; width: 100%; }
+  .wm-banner-bow { right: 2%; bottom: 4px; width: 22%; max-height: 44px; }
 }
 
 /* A demo story typing itself into the chat box */
@@ -688,7 +743,7 @@ body.landing .site-footer { display: none; }
 .gift-box-count[hidden] { display: none; }
 .gift-box-words { margin: 0; background: var(--navy); color: #fff; font-size: 0.9rem; font-weight: 600; padding: 8px 12px; border-radius: 999px; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 30, 96, 0.25); }
 /* What is in the box (step 21): a small panel to the box's left (app.js places it: bottom edges level, 12 px apart). */
-.gift-box-list { position: fixed; z-index: 41; width: min(280px, calc(100vw - 96px - 36px)); max-height: 320px; overflow: hidden; box-sizing: border-box;
+.gift-box-list { position: fixed; z-index: 41; width: min(280px, calc(100vw - 96px - 36px)); max-height: 420px; overflow: hidden; box-sizing: border-box;
   background: #fff; border-radius: 14px; padding: 12px 14px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgba(0, 30, 96, 0.22); display: flex; flex-direction: column; gap: 8px; }
 /* The heading, Total and See the card always show; only the rows scroll (at most five rows tall). */
 .gift-box-list > :not(.gbl-items) { flex: none; }
@@ -704,8 +759,26 @@ body.landing .site-footer { display: none; }
 .gbl-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.88rem; }
 .gbl-items strong { flex: none; font-size: 0.88rem; text-align: right; }
 .gbl-total { display: flex; justify-content: space-between; margin: 0; padding-top: 6px; border-top: 1px solid var(--line); font-size: 0.9rem; }
-.gbl-see { justify-self: start; font-size: 0.88rem; }
+.gbl-see { justify-self: start; align-self: flex-start; font-size: 0.88rem; }
 .gbl-empty { margin: 0; font-size: 0.9rem; color: var(--muted); }
+/* Step 26: remove, the total against the budget (a gentle warning when over), Save and Check out, the demo small print. */
+.gbl-remove { flex: none; width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.gbl-remove:hover, .gbl-remove:focus-visible { background: #eef2fa; color: var(--navy); }
+.gbl-total.over { color: #8a4b00; }
+.gbl-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.gbl-actions .linkish { margin-right: auto; font-size: 0.88rem; }
+.gbl-note { margin: 0; font-size: 0.75rem; color: var(--muted); line-height: 1.35; }
+.gbl-checked { margin: 0; display: flex; align-items: center; gap: 6px; color: #1d6b3a; font-size: 0.95rem; }
+.tick { width: 16px; height: 16px; flex: none; }
+.box-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 14px; padding: 8px 10px 8px 16px;
+  background: #fff; border-radius: 999px; box-shadow: 0 0 0 1px var(--line), 0 4px 12px rgba(0, 30, 96, 0.08); font-size: 0.92rem; }
+.box-bar[hidden] { display: none; }
+.btn.in-box { background: #e9f5ee; color: #1d6b3a; border-color: #b9dcc6; }
+.checked-tag { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: #e9f5ee; color: #1d6b3a; font-size: 0.8rem; font-weight: 700; vertical-align: 1px; }
+.checked-note { display: block; margin-top: 4px; font-size: 0.78rem; color: var(--muted); }
+/* Step 27: the line under Send when cards go from the prototype's mailbox. */
+.default-sender { margin: 6px 0 0; color: var(--muted); }
+.default-sender strong { color: var(--ink, inherit); font-weight: 600; }
 @media (max-width: 600px) { .gift-box-list { width: min(280px, calc(100vw - 60px - 36px)); } }
 .fly-item { position: fixed; z-index: 95; object-fit: contain; background: #fff; border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 20, 80, 0.25); pointer-events: none; }
 span.fly-item { background: #eaf1ff; }
@@ -856,3 +929,4 @@ html.vt-back::view-transition-group(chat-chip) { animation-duration: 420ms; anim
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
   .icon-btn.active::after { display: none; }
 }
+.footer-privacy { margin: 6px 0 0; }
